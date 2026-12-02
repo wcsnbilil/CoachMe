@@ -181,7 +181,7 @@ UI 层越过服务层、直接构造底层对象的位置（第 2 步分层要�
 
 | 有测试 | 无直接测试 |
 |---|---|
-| Geometry（18）、Smoothing / OneEuro（15）、RuleEngine（13+2）、SwingPathAnalyzer（19，含 22 杆 parity）、LLMChatService（10，请求构造与解码）、SwingNetEventSelector（9）、PoseDisplayCompleter（6）、AIFramePlan（4）、GolfAvatarPose（4）、PersonCrop / PoseTrackSelector（2）、PoseDisplaySmoother（3） | **`SwingMetricsCalculator`**（只在 App 端到端测试里被间接调用）、`QualityPolicy` / `FrameQuality`、`ChatModels` / `Conversation` 状态变化、`SwingAnalysisContext` 构造 |
+| Geometry（18）、Smoothing / OneEuro（15）、RuleEngine（13+2）、SwingPathAnalyzer（19，含 22 杆 parity）、LLMChatService（12，请求构造与解码、下杆路径结论）、SwingNetEventSelector（9）、PoseDisplayCompleter（6）、AIFramePlan（4）、GolfAvatarPose（4）、PersonCrop / PoseTrackSelector（2）、PoseDisplaySmoother（3） | **`SwingMetricsCalculator`**（只在 App 端到端测试里被间接调用）、`QualityPolicy` / `FrameQuality`、`ChatModels` / `Conversation` 状态变化、`SwingAnalysisContext` 构造 |
 
 ### 4.2 App（38 个测试函数，需模拟器）
 

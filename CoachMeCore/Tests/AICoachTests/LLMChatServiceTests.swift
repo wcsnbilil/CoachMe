@@ -47,6 +47,36 @@ final class LLMChatServiceTests: XCTestCase {
         XCTAssertFalse(messages.contains { $0["content"] == "离线问题" || $0["content"] == "系统状态" })
         XCTAssertTrue(messages.contains { $0["content"]?.contains("全程指标没有抽样") == true })
     }
+    func path(_ verdict: SwingPathAnalyzer.Verdict, offset: Double?, confidence: SwingPathAnalyzer.Confidence?) -> SwingPathAnalyzer.Result {
+        SwingPathAnalyzer.Result(verdict: verdict, refusal: nil, offset: offset, backswingOffset: -0.1, loop: nil, side: 1,
+                                 shoulderWidth: nil, hipWidth: nil, referenceAngleDegrees: nil, cautionZH: ["机位略偏"],
+                                 hands: [], referenceLine: [], addressFrame: 3, confidence: confidence)
+    }
+    func testDownswingPathReachesTheModelAsHandPath() throws {
+        var c = context()
+        c.downswingPath = .init(path(.overTheTop, offset: 0.31, confidence: .normal))
+        let req = try LLMChatService(configuration:config(.claude),apiKey:"test").makeRequest(message:.init(role:.user,content:"怎么改"),
+            conversation:.init(swingID:c.swingID),context:c,options:.init())
+        let body = String(decoding:req.httpBody!,as:UTF8.self)
+        let sent = try JSONDecoder().decode(SwingAnalysisContext.self, from: try JSONEncoder().encode(c))
+        XCTAssertEqual(sent.downswingPath?.verdictZH,"外下式手部路径")
+        XCTAssertEqual(sent.downswingPath?.offsetTorsoLengths,0.31)
+        XCTAssertEqual(sent.downswingPath?.proRangeOutside,SwingPathAnalyzer.Calibration.golfDB.outside)
+        XCTAssertEqual(sent.downswingPath?.soft,false)
+        XCTAssertNotNil(sent.downswingPath?.riskZH)
+        XCTAssertTrue(body.contains("downswingPath"))
+        XCTAssertFalse(body.contains(SwingPathAnalyzer.Verdict.overTheTop.nameZH))
+        XCTAssertTrue(LLMChatService.instructions.contains("downswingPath"))
+        XCTAssertEqual(c.withComparison(nil).downswingPath,c.downswingPath)
+    }
+    func testSoftPathResultIsMarkedSoft() {
+        let soft = SwingAnalysisContext.DownswingPathSummary(path(.overTheTop, offset: 0.15, confidence: .nearBoundary))
+        XCTAssertTrue(soft.soft)
+        let refused = SwingAnalysisContext.DownswingPathSummary(.refused(.cameraOffAxis))
+        XCTAssertEqual(refused.verdictZH,"无法判断")
+        XCTAssertNotNil(refused.refusalZH)
+        XCTAssertNil(refused.riskZH)
+    }
     func testRejectsUnsafeOrMalformedBaseURLs() {
         for address in ["http://example.com/v1","https://user:secret@example.com/v1","https://example.com/v1?key=secret","https://example.com/v1/chat/completions"] {
             var c = config(.openAI); c.baseURL = address

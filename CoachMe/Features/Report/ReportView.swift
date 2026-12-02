@@ -88,7 +88,7 @@ struct ReportView: View {
             if let cache = library.analysis(for: swing) {
                 let timeline = SwingReview.timeline(for: swing, cache: cache)
                 ChatPanelView(swing: swing, phase: discussion?.phase, timestamp: discussion?.time ?? swing.clipStartSeconds,
-                              context: analysisContext ?? Self.context(swing: swing, timeline: timeline, rules: library.rules),
+                              context: withPath(analysisContext ?? Self.context(swing: swing, timeline: timeline, rules: library.rules)),
                               onJump: onJump.map { jump in { time in showingChat = false; jump(time) } },
                               initialQuestion: discussion?.coachingQuestion)
             }
@@ -321,6 +321,12 @@ struct ReportView: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .coachCard()
+    }
+
+    private func withPath(_ context: SwingAnalysisContext) -> SwingAnalysisContext {
+        var context = context
+        context.downswingPath = swing.cameraView == .downTheLine ? path.map { SwingAnalysisContext.DownswingPathSummary($0) } : nil
+        return context
     }
 
     private func rebuildPath() async {

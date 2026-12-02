@@ -112,6 +112,42 @@ public struct SwingAnalysisContext: Sendable, Codable, Equatable {
     /// Compact full metric timeline and selected-frame detector data, never display completion.
     public var analysisDetails: String?
 
+    /// The downswing hand-path result the report shows, when one was computed.
+    public var downswingPath: DownswingPathSummary?
+
+    public struct DownswingPathSummary: Sendable, Codable, Equatable {
+        public let verdictZH: String
+        public let riskZH: String?
+        public let refusalZH: String?
+        /// Torso lengths from the address line; positive = outside (toward the ball).
+        public let offsetTorsoLengths: Double?
+        public let proRangeInside: Double
+        public let proRangeOutside: Double
+        public let proRangeSource: String
+        public let backswingOffset: Double?
+        /// Near a limit, tracking or camera borderline: shooting advice only, no path drills.
+        public let soft: Bool
+        public let cautionsZH: [String]
+        public let scopeZH: String
+
+        public init(_ result: SwingPathAnalyzer.Result,
+                    calibration: SwingPathAnalyzer.Calibration = .golfDB) {
+            verdictZH = result.verdict.displayZH
+            riskZH = result.verdict.riskZH(side: result.side)
+            refusalZH = result.refusal?.messageZH
+            offsetTorsoLengths = result.offset
+            proRangeInside = calibration.inside
+            proRangeOutside = calibration.outside
+            proRangeSource = calibration.source
+            backswingOffset = result.backswingOffset
+            soft = result.confidence?.isSoft ?? false
+            cautionsZH = result.cautionZH
+            scopeZH = Self.scopeZH
+        }
+
+        public static let scopeZH = "只看双手轨迹，不追踪球杆：这是手部路径，不是杆头路径；范围来自 GolfDB 职业球员。"
+    }
+
     public let swingID: UUID
     public let analysisVersion: Int
     public let handedness: Handedness
@@ -157,6 +193,7 @@ public struct SwingAnalysisContext: Sendable, Codable, Equatable {
             selectedPhase: selectedPhase, selectedTimestampSeconds: selectedTimestampSeconds,
             readings: readings, quality: quality, comparison: comparison)
         copy.analysisDetails = analysisDetails
+        copy.downswingPath = downswingPath
         return copy
     }
 

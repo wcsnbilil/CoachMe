@@ -1,10 +1,16 @@
-# claude/coachme-codebase-audit-edxe2q @ 83e624c
+# claude/coachme-codebase-audit-edxe2q @ befcdbb
 
 ## 1_guide_en.png
 <img src="1_guide_en.png" width="300">
 
 ## 1_guide_zh.png
 <img src="1_guide_zh.png" width="300">
+
+## 10_too_inside_en.png
+<img src="10_too_inside_en.png" width="300">
+
+## 10_too_inside_zh.png
+<img src="10_too_inside_zh.png" width="300">
 
 ## 2_within_range_en.png
 <img src="2_within_range_en.png" width="300">

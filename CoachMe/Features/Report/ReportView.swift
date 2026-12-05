@@ -309,6 +309,11 @@ struct ReportView: View {
                     Text("上杆明显偏内（\(String(format: "%+.2f", back))），不计入外下判断。")
                         .font(.caption).foregroundStyle(CoachStyle.textSecondary)
                 }
+                if let drill = PathDrill.drill(for: path.verdict, confidence: path.confidence) {
+                    Text("练习建议").font(.caption.weight(.semibold)).padding(.top, 4)
+                    Text(drill.zh).font(.callout)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
                 ForEach(path.cautionZH, id: \.self) { line in
                     Text("注意：" + line).font(.caption).foregroundStyle(CoachStyle.textSecondary)
                 }

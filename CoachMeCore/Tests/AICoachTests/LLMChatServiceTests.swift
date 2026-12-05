@@ -68,14 +68,18 @@ final class LLMChatServiceTests: XCTestCase {
         XCTAssertFalse(body.contains(SwingPathAnalyzer.Verdict.overTheTop.nameZH))
         XCTAssertTrue(LLMChatService.instructions.contains("downswingPath"))
         XCTAssertEqual(c.withComparison(nil).downswingPath,c.downswingPath)
+        XCTAssertEqual(sent.downswingPath?.drillZH,PathDrill.overTheTop.zh)
+        XCTAssertTrue(LLMChatService.instructions.contains("drillZH"))
     }
     func testSoftPathResultIsMarkedSoft() {
         let soft = SwingAnalysisContext.DownswingPathSummary(path(.overTheTop, offset: 0.15, confidence: .nearBoundary))
         XCTAssertTrue(soft.soft)
+        XCTAssertNil(soft.drillZH)
         let refused = SwingAnalysisContext.DownswingPathSummary(.refused(.cameraOffAxis))
         XCTAssertEqual(refused.verdictZH,"无法判断")
         XCTAssertNotNil(refused.refusalZH)
         XCTAssertNil(refused.riskZH)
+        XCTAssertNil(refused.drillZH)
     }
     func testRejectsUnsafeOrMalformedBaseURLs() {
         for address in ["http://example.com/v1","https://user:secret@example.com/v1","https://example.com/v1?key=secret","https://example.com/v1/chat/completions"] {

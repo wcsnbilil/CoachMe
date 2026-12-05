@@ -28,7 +28,7 @@ final class BetaScreenshotTests: XCTestCase {
                 NavigationStack { BetaReportView(record: within, evidence: within.evidence!, frameImage: frame, onAgain: {}) }
             }
             let ott = Self.record(.overTheTop, offset: 0.34)
-            try shot("3_over_the_top", lang, height: 1500) {
+            try shot("3_over_the_top", lang, height: 1750) {
                 NavigationStack { BetaReportView(record: ott, evidence: ott.evidence!, frameImage: frame, onAgain: {}) }
             }
             try shot("4_refusal_camera", lang, height: 1200) {
@@ -52,9 +52,13 @@ final class BetaScreenshotTests: XCTestCase {
             try shot("9_low_camera", lang, height: 1600) {
                 NavigationStack { BetaReportView(record: cam, evidence: cam.evidence!, frameImage: frame, onAgain: {}) }
             }
+            let inside = Self.record(.tooInside, offset: -0.62)
+            try shot("10_too_inside", lang, height: 1750) {
+                NavigationStack { BetaReportView(record: inside, evidence: inside.evidence!, frameImage: frame, onAgain: {}) }
+            }
         }
         let files = try FileManager.default.contentsOfDirectory(atPath: outputDir.path).filter { $0.hasSuffix(".png") }
-        XCTAssertGreaterThanOrEqual(files.count, 18)
+        XCTAssertGreaterThanOrEqual(files.count, 20)
         print("BETA_SCREENSHOTS \(outputDir.path) \(files.count) files")
     }
 

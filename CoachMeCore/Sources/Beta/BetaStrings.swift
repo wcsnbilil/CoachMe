@@ -146,6 +146,14 @@ public struct BetaStrings: Sendable {
     public func practicePlaceholder(_ v: SwingPathAnalyzer.Verdict) -> String {
         PracticeTips.text(for: v, language: language)
     }
+    // MARK: Recent swings (retest list)
+    public var recentTitle: String { t("最近几杆", "Recent swings") }
+    public func recentNote(inside: Double, outside: Double) -> String {
+        let range = String(format: "%+.3f – %+.3f", inside, outside)
+        return t("判定过的挥杆，按时间排列。数字是下杆时双手偏离准备线多少个躯干长，正数偏向球一侧，负数偏向身体一侧。绿色是职业球员范围（\(range)）。",
+                 "Judged swings, oldest first. The number is how far the hands move off the address line on the downswing, in torso lengths: positive is toward the ball, negative toward the body. Green is the pro range (\(range)).")
+    }
+    public var thisSwing: String { t("这一杆", "This swing") }
     public var pendingCoach: String { t("待教练确认", "Awaiting coach review") }
     public var done: String { t("完成", "Done") }
     public var analyseAnother: String { t("再分析一段", "Analyse another") }

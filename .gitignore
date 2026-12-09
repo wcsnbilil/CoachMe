@@ -25,3 +25,7 @@ node_modules/
 # Python
 __pycache__/
 *.pyc
+
+# Amateur validation set: clips, landmarks and filled sheets stay local (Reddit/YouTube terms)
+clips_filled.csv
+*.npy

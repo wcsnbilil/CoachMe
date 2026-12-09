@@ -212,7 +212,8 @@ final class BetaModeTests: XCTestCase {
             }
             texts += [s.nearBoundaryTitle(outside: true), s.nearBoundaryTitle(outside: false),
                       s.nearBoundaryNote(outside: true), s.nearBoundaryNote(outside: false),
-                      s.lowConfidenceTitle, s.lowTrackingNote, s.lowCameraNote]
+                      s.lowConfidenceTitle, s.lowTrackingNote, s.lowCameraNote,
+                      s.recentTitle, s.thisSwing, s.recentNote(inside: -0.505, outside: 0.148)]
             for text in texts {
                 for word in banned {
                     XCTAssertFalse(text.lowercased().contains(word), "\(lang)：「\(text)」含有「\(word)」")
@@ -405,6 +406,49 @@ final class BetaModeTests: XCTestCase {
         XCTAssertEqual(zh.headline(.tooInside, confidence: .nearBoundary, nearOutside: false), "手部路径接近内下边界")
         XCTAssertEqual(zh.headline(.overTheTop, confidence: .lowTracking, nearOutside: true), zh.verdictTitle(.overTheTop))
         XCTAssertEqual(zh.headline(.cannotJudge, confidence: .nearBoundary, nearOutside: true), zh.verdictTitle(.cannotJudge))
+    }
+
+    /// The retest list: judged swings up to this one, oldest first, at most six, and nothing to show alone.
+    func testRecentSwingsListsJudgedSwingsUpToThisOne() {
+        let base = Date(timeIntervalSince1970: 1_794_143_400)
+        func rec(_ minutes: Double, _ v: SwingPathAnalyzer.Verdict, _ offset: Double?) -> BetaRecord {
+            BetaRecord(createdAt: base.addingTimeInterval(minutes * 60), appVersion: "1", build: "1", verdict: v,
+                       refusal: v == .cannotJudge ? .cameraOffAxis : nil, offset: offset, swingID: nil, evidence: nil)
+        }
+        let first = rec(0, .overTheTop, 0.34)
+        let refused = rec(1, .cannotJudge, nil)
+        let retakes = (2...7).map { rec(Double($0), $0 % 2 == 0 ? .overTheTop : .withinProRange, 0.30 - Double($0) * 0.03) }
+        let later = rec(20, .tooInside, -0.6)
+        let all = ([first, refused, later] + retakes).shuffled()
+
+        let current = retakes[3]
+        let rows = RecentSwings.rows(all, current: current)
+        XCTAssertEqual(rows.map(\.id), [first.id, retakes[0].id, retakes[1].id, retakes[2].id, retakes[3].id])
+        XCTAssertEqual(rows.filter(\.isCurrent).map(\.id), [current.id])
+        XCTAssertEqual(rows.last?.offset, current.offset)
+
+        let newest = RecentSwings.rows(all, current: later)
+        XCTAssertEqual(newest.count, RecentSwings.limit)
+        XCTAssertEqual(newest.last?.id, later.id)
+        XCTAssertFalse(newest.contains { $0.id == first.id })
+        XCTAssertEqual(newest.map(\.date), newest.map(\.date).sorted())
+
+        XCTAssertTrue(RecentSwings.rows([first, refused], current: first).isEmpty)
+        XCTAssertTrue(RecentSwings.rows([first, refused], current: refused).isEmpty)
+    }
+
+    func testRecentSwingsTextInBothLanguages() {
+        let zh = BetaStrings(.zh), en = BetaStrings(.en)
+        XCTAssertEqual(zh.recentTitle, "最近几杆")
+        XCTAssertNotEqual(zh.recentTitle, en.recentTitle)
+        XCTAssertTrue(zh.recentNote(inside: -0.505, outside: 0.148).contains("-0.505 – +0.148"))
+        XCTAssertTrue(en.recentNote(inside: -0.505, outside: 0.148).contains("-0.505 – +0.148"))
+        for word in ["进步", "退步", "打分", "得分", "better", "worse", "score"] {
+            for text in [zh.recentTitle, zh.thisSwing, zh.recentNote(inside: -0.505, outside: 0.148),
+                         en.recentTitle, en.thisSwing, en.recentNote(inside: -0.505, outside: 0.148)] {
+                XCTAssertFalse(text.lowercased().contains(word), "「\(text)」含有「\(word)」")
+            }
+        }
     }
 
     /// Soft states show filming advice, never a practice tip (the report hides the tip when isSoft).

@@ -62,7 +62,8 @@ struct BetaRootView: View {
                     case .result(let id):
                         if let record = records.first(where: { $0.id == id }) {
                             BetaResultView(record: record, onAgain: { path = [.guide] },
-                                           onReplay: record.swingID.map { id in { path.append(.replay3D(id)) } })
+                                           onReplay: record.swingID.map { id in { path.append(.replay3D(id)) } },
+                                           recent: RecentSwings.rows(records, current: record))
                         }
                     case .replay3D(let swingID):
                         BetaReplay3DView(swingID: swingID)
@@ -94,12 +95,14 @@ struct BetaResultView: View {
     let record: BetaRecord
     var onAgain: () -> Void
     var onReplay: (() -> Void)? = nil
+    var recent: [RecentSwings.Row] = []
     @State private var frame: UIImage?
 
     var body: some View {
         Group {
             if let evidence = record.evidence, evidence.isJudged {
-                BetaReportView(record: record, evidence: evidence, frameImage: frame, onAgain: onAgain, onReplay: onReplay)
+                BetaReportView(record: record, evidence: evidence, frameImage: frame, onAgain: onAgain, onReplay: onReplay,
+                               recent: recent)
             } else {
                 BetaRefusalView(refusal: record.refusal, onRefilm: onAgain)
             }

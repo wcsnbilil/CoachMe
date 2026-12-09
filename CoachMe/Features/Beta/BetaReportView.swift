@@ -13,6 +13,7 @@ struct BetaReportView: View {
     let frameImage: UIImage?
     var onAgain: () -> Void
     var onReplay: (() -> Void)? = nil
+    var recent: [RecentSwings.Row] = []
 
     var body: some View {
         ScrollView {
@@ -27,6 +28,7 @@ struct BetaReportView: View {
                     .foregroundStyle(CoachStyle.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
                 if !evidence.isSoft { practiceCard }
+                if !recent.isEmpty { recentCard }
             }
             .padding(.horizontal, 18)
             .padding(.top, 8)
@@ -135,6 +137,63 @@ struct BetaReportView: View {
                 .fixedSize(horizontal: false, vertical: true)
         }
         .coachCard()
+    }
+
+    private var recentCard: some View {
+        let range = (inside: evidence.calibration.inside, outside: evidence.calibration.outside)
+        let values = recent.map(\.offset) + [range.inside, range.outside]
+        let lo = (values.min() ?? -1) - 0.1, hi = (values.max() ?? 1) + 0.1
+        return VStack(alignment: .leading, spacing: 10) {
+            Text(s.recentTitle).font(.subheadline.weight(.semibold))
+            VStack(spacing: 8) {
+                ForEach(recent) { row in
+                    HStack(spacing: 10) {
+                        Text(row.isCurrent ? s.thisSwing : s.dateText(row.date))
+                            .font(.caption.weight(row.isCurrent ? .semibold : .regular))
+                            .foregroundStyle(row.isCurrent ? CoachStyle.text : CoachStyle.textSecondary)
+                            .lineLimit(1)
+                            .frame(width: 104, alignment: .leading)
+                        RecentOffsetTrack(offset: row.offset, inside: range.inside, outside: range.outside, lo: lo, hi: hi,
+                                          highlighted: row.isCurrent)
+                            .frame(height: 14)
+                        Text(String(format: "%+.3f", row.offset))
+                            .font(.caption.monospacedDigit().weight(row.isCurrent ? .semibold : .regular))
+                            .frame(width: 52, alignment: .trailing)
+                    }
+                }
+            }
+            Text(s.recentNote(inside: range.inside, outside: range.outside))
+                .font(.caption).foregroundStyle(CoachStyle.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .coachCard()
+    }
+}
+
+/// One swing's offset as a dot on a track, with the pro range drawn as a green band.
+struct RecentOffsetTrack: View {
+    let offset: Double
+    let inside: Double
+    let outside: Double
+    let lo: Double
+    let hi: Double
+    let highlighted: Bool
+
+    var body: some View {
+        GeometryReader { geo in
+            let x = { (v: Double) in CGFloat((v - lo) / max(hi - lo, 1e-9)) * geo.size.width }
+            let mid = geo.size.height / 2
+            ZStack(alignment: .topLeading) {
+                Capsule().fill(CoachStyle.fill).frame(height: 4).offset(y: mid - 2)
+                Rectangle().fill(PathEvidenceCanvas.bandColor)
+                    .frame(width: max(x(outside) - x(inside), 1), height: geo.size.height)
+                    .offset(x: x(inside))
+                Circle().fill(highlighted ? CoachStyle.text : CoachStyle.textSecondary)
+                    .frame(width: highlighted ? 10 : 8, height: highlighted ? 10 : 8)
+                    .position(x: x(offset), y: mid)
+            }
+        }
+        .accessibilityHidden(true)
     }
 }
 

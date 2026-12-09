@@ -96,6 +96,7 @@ App 有两个形态，由构建设置 `COACHME_BETA_MODE` 决定（现在默认�
 | **拍摄引导** | 「拍摄引导」 | 内测首页「开始新的分析」 | `Features/Beta/ShootingGuideView.swift` |
 | **内测分析中** | 「正在本机分析…」 | 拍摄引导「我已录好，选择视频」 | `BetaRootView.swift` |
 | **内测报告** | 「下杆手部路径」 | 分析完成后；或内测首页点一条给了结论的记录 | `Features/Beta/BetaReportView.swift` |
+| **最近几杆** | 「最近几杆」 | 内测报告底部；有两杆以上给了结论时才出现 | `BetaReportView.swift`，数据来自 `CoachMeCore/Sources/Beta/RecentSwings.swift` |
 | **拒判页** | 「这段视频无法判断」 | 分析完成但无法判断时；或内测首页点一条拒判的记录 | `Features/Beta/BetaRefusalView.swift` |
 | **3D 回放** | 「原机位 3D 回放」 | 内测报告里的按钮 | `Features/Beta/BetaReplay3DView.swift` |
 | **内测设置** | 「设置」 | 内测首页右上角 | `Features/Beta/BetaSettingsView.swift` |

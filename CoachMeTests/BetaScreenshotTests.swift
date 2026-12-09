@@ -56,6 +56,14 @@ final class BetaScreenshotTests: XCTestCase {
             try shot("10_too_inside", lang, height: 1750) {
                 NavigationStack { BetaReportView(record: inside, evidence: inside.evidence!, frameImage: frame, onAgain: {}) }
             }
+            let retest = Self.retestRecords()
+            let current = retest[retest.count - 1]
+            try shot("11_recent_swings", lang, height: 2200) {
+                NavigationStack {
+                    BetaReportView(record: current, evidence: current.evidence!, frameImage: frame, onAgain: {},
+                                   recent: RecentSwings.rows(retest, current: current))
+                }
+            }
         }
         let files = try FileManager.default.contentsOfDirectory(atPath: outputDir.path).filter { $0.hasSuffix(".png") }
         XCTAssertGreaterThanOrEqual(files.count, 20)
@@ -138,6 +146,18 @@ final class BetaScreenshotTests: XCTestCase {
             BetaRecord(createdAt: base.addingTimeInterval(-90_000), appVersion: "0.1.0", build: "1", verdict: .cannotJudge,
                        refusal: .downswingGap, offset: nil, swingID: nil, evidence: nil),
         ]
+    }
+
+    /// An over-the-top swing, then the five retakes the drill asks for.
+    static func retestRecords() -> [BetaRecord] {
+        let base = Date(timeIntervalSince1970: 1_794_143_400)
+        let offsets = [0.34, 0.29, 0.31, 0.22, 0.18, 0.21]
+        return offsets.enumerated().map { i, offset in
+            let verdict: SwingPathAnalyzer.Verdict = offset > 0.2 ? .overTheTop : .withinProRange
+            return BetaRecord(createdAt: base.addingTimeInterval(Double(i) * 600), appVersion: "0.1.0", build: "1",
+                              verdict: verdict, refusal: nil, offset: offset, swingID: nil,
+                              evidence: evidence(verdict, offset: offset), confidence: .normal)
+        }
     }
 
     /// A stand-in video frame: sky, trees, grass and a simple golfer silhouette.

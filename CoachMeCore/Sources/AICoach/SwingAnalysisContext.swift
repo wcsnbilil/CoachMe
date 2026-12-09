@@ -129,6 +129,8 @@ public struct SwingAnalysisContext: Sendable, Codable, Equatable {
         public let soft: Bool
         public let cautionsZH: [String]
         public let scopeZH: String
+        /// The app's own drill for this result (PathDrill); nil when none is given.
+        public let drillZH: String?
 
         public init(_ result: SwingPathAnalyzer.Result,
                     calibration: SwingPathAnalyzer.Calibration = .golfDB) {
@@ -143,6 +145,7 @@ public struct SwingAnalysisContext: Sendable, Codable, Equatable {
             soft = result.confidence?.isSoft ?? false
             cautionsZH = result.cautionZH
             scopeZH = Self.scopeZH
+            drillZH = PathDrill.drill(for: result.verdict, confidence: result.confidence)?.zh
         }
 
         public static let scopeZH = "只看双手轨迹，不追踪球杆：这是手部路径，不是杆头路径；范围来自 GolfDB 职业球员。"

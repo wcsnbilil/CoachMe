@@ -1,4 +1,4 @@
-# main @ cf219d7
+# main @ 3edf6a9
 
 ## 1_guide_en.png
 <img src="1_guide_en.png" width="300">
@@ -11,6 +11,12 @@
 
 ## 10_too_inside_zh.png
 <img src="10_too_inside_zh.png" width="300">
+
+## 11_recent_swings_en.png
+<img src="11_recent_swings_en.png" width="300">
+
+## 11_recent_swings_zh.png
+<img src="11_recent_swings_zh.png" width="300">
 
 ## 2_within_range_en.png
 <img src="2_within_range_en.png" width="300">

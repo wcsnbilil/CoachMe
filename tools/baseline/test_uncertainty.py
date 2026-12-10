@@ -13,10 +13,30 @@ import regress  # noqa: E402
 import regress_keyframes  # noqa: E402
 import regress_phases  # noqa: E402
 import uncertainty  # noqa: E402
+from compare import swing_pairs  # noqa: E402
 
 
 def snapshot(module):
     return json.loads(module.EXPECTED.read_text(encoding="utf-8"))
+
+
+class SwingPairs(unittest.TestCase):
+    def clip(self, name, slow, youtube_id="v", player="p"):
+        return {"name": name, "slow": slow, "youtube_id": youtube_id, "player": player}
+
+    def test_one_of_each_pairs(self):
+        pairs = swing_pairs([self.clip("a", 0), self.clip("b", 1)])
+        self.assertEqual([(r0["name"], r1["name"]) for r0, r1 in pairs], [("a", "b")])
+
+    def test_ambiguous_group_left_out(self):
+        rows = [self.clip("a", 0), self.clip("b", 1), self.clip("c", 0), self.clip("d", 0, "w"), self.clip("e", 1, "w")]
+        self.assertEqual([(r0["name"], r1["name"]) for r0, r1 in swing_pairs(rows)], [("d", "e")])
+
+    def test_golfdb400_has_no_ambiguous_pair(self):
+        manifest = json.loads((regress.DATA / "swings.json").read_text(encoding="utf-8"))
+        names = [r0["name"] for r0, _ in swing_pairs(manifest["swings"])] + [r1["name"] for _, r1 in swing_pairs(manifest["swings"])]
+        self.assertEqual(len(names), len(set(names)))
+        self.assertNotIn("golfdb_121", names)
 
 
 class UnitsMatchMetrics(unittest.TestCase):

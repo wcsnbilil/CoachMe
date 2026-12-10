@@ -25,6 +25,15 @@ def test_small_and_trim():
     assert len(f) == 70 + PAD_FRAMES and e[1] == PAD_FRAMES and f[0][0, 0, 0] == 20
 
 
+def test_cut_oblique_toimpact():
+    f, _, _ = condition("cuttop", FRAMES, EVENTS)
+    assert f[0].shape == (128, 160, 3)
+    f, _, _ = condition("oblique20", FRAMES, EVENTS)
+    assert f[0].shape == (160, 160, 3) and f[5][80, 80, 0] == 5
+    f, e, _ = condition("toimpact", FRAMES, EVENTS)
+    assert len(f) == 56 and list(e) == list(EVENTS)
+
+
 def test_score_maps_back():
     marks = {"address": 30, "takeaway": 60, "midBackswing": 90, "top": 120, "midDownswing": 135, "impact": 150,
              "finish": 240}

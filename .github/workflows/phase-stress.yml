@@ -7,6 +7,7 @@ on:
   push:
     paths:
       - tools/robustness/phase_stress.py
+      - tools/robustness/phase_stress_report.py
       - .github/workflows/phase-stress.yml
   workflow_dispatch:
     inputs:
@@ -34,14 +35,17 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - group: fps
-            conditions: none,fps15,fps10,fps6,fps10_interp,fps6_interp
-          - group: start
-            conditions: fromtakeaway,frommidback,fromtakeaway_pad,frommidback_pad
-          - group: small
-            conditions: small,tiny
-          - group: combo
-            conditions: small_fps10,tiny_fps6,tiny_fps6_interp
+          - {group: fps, view: down-the-line, conditions: "none,fps15,fps10,fps6"}
+          - {group: fps-interp, view: down-the-line, conditions: "fps10_interp,fps6_interp"}
+          - {group: start, view: down-the-line, conditions: "fromtakeaway,frommidback,toimpact"}
+          - {group: start-pad, view: down-the-line, conditions: "fromtakeaway_pad,frommidback_pad"}
+          - {group: small, view: down-the-line, conditions: "small"}
+          - {group: tiny, view: down-the-line, conditions: "tiny"}
+          - {group: cut, view: down-the-line, conditions: "cuttop,cutbottom"}
+          - {group: oblique, view: down-the-line, conditions: "oblique15,oblique30"}
+          - {group: other-view, view: other, conditions: "none,small"}
+          - {group: combo, view: down-the-line, conditions: "small_fps10,tiny_fps6"}
+          - {group: combo-interp, view: down-the-line, conditions: "tiny_fps6_interp"}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -71,9 +75,24 @@ jobs:
       - name: phase_stress
         run: |
           python -W ignore tools/robustness/phase_stress.py --golfdb golfdb/data --limit "$LIMIT" \
-            --conditions "${{ matrix.conditions }}" --out res | tee -a "$GITHUB_STEP_SUMMARY"
+            --view "${{ matrix.view }}" --conditions "${{ matrix.conditions }}" --out res | tee -a "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
         with:
           name: phase-stress-${{ matrix.group }}
           path: res/
           retention-days: 14
+
+  report:
+    name: 汇总
+    needs: run
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: phase-stress-*
+          path: res
+          merge-multiple: true
+      - name: 表
+        run: python3 tools/robustness/phase_stress_report.py res/*.json | tee -a "$GITHUB_STEP_SUMMARY"

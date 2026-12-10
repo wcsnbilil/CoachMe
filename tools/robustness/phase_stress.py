@@ -4,9 +4,11 @@
 
 GolfDB split 1 down-the-line clips (the shipped SwingNet never trained on split 1), each degraded the way
 the amateur clips from coach videos were: low frame rate, golfer small in a wide frame, clip starting after
-address. Every condition runs the App's pipeline in Python: SwingNet on the whole frame with the App's
-selector; when that gives no phases, MediaPipe heavy pose -> PersonCrop -> SwingNet on the crop.
-Writes <out>/<condition>.json (per clip) and prints a summary row per condition.
+address or ending at impact, golfer cut by the frame edge, camera off the target line (a synthetic warp,
+and GolfDB's own "other" view with --view other). Every condition runs the App's pipeline in Python:
+SwingNet on the whole frame with the App's selector; when that gives no phases, MediaPipe heavy pose ->
+PersonCrop -> SwingNet on the crop. Writes <out>/<condition>@<view>.json (per clip) and prints a summary
+row per condition.
 """
 from __future__ import annotations
 
@@ -68,6 +70,29 @@ def place(frames, scale):
     return out
 
 
+def cut(frames, side, share=0.2):
+    """Golfer partly out of frame: drop the top (club at the top) or bottom (feet, ball) share of each frame."""
+    n = int(round(frames[0].shape[0] * share))
+    return [img[n:] if side == "top" else img[:-n] for img in frames]
+
+
+def oblique(frames, degrees):
+    """Camera turned off the target line: perspective warp as if rotated about the vertical axis."""
+    import cv2
+    h, w = frames[0].shape[:2]
+    d = np.tan(np.radians(degrees)) * w / 4
+    src = np.float32([[0, 0], [w, 0], [w, h], [0, h]])
+    dst = np.float32([[0, d / 2], [w, -d / 2], [w, h + d / 2], [0, h - d / 2]])
+    dst[:, 0] = (dst[:, 0] - w / 2) * np.cos(np.radians(degrees)) + w / 2
+    m = cv2.getPerspectiveTransform(src, dst)
+    return [cv2.warpPerspective(img, m, (w, h), borderMode=cv2.BORDER_REPLICATE) for img in frames]
+
+
+def trim_end(frames, events, after=5):
+    e = int(events[5]) + after
+    return frames[:e + 1], np.asarray(events)
+
+
 def trim_start(frames, events, event):
     s = int(events[event])
     return frames[s:], np.asarray(events) - s
@@ -95,6 +120,14 @@ def condition(name, frames, events):
             frames, events = trim_start(frames, events, 1)
         elif p == "frommidback":
             frames, events = trim_start(frames, events, 2)
+        elif p == "cuttop":
+            frames = cut(frames, "top")
+        elif p == "cutbottom":
+            frames = cut(frames, "bottom")
+        elif p.startswith("oblique"):
+            frames = oblique(frames, float(p[len("oblique"):]))
+        elif p == "toimpact":
+            frames, events = trim_end(frames, events)
         elif p == "pad":
             frames, events = pad_start(frames, events)
         elif p != "none":
@@ -199,13 +232,14 @@ def main():
     ap.add_argument("--golfdb", type=Path, required=True)
     ap.add_argument("--conditions", default="none")
     ap.add_argument("--limit", type=int, default=120)
+    ap.add_argument("--view", default="down-the-line", help="GolfDB view: down-the-line, face-on or other (oblique)")
     ap.add_argument("--pose-model", type=Path, default=ROOT / "CoachMe" / "Resources" / "pose_landmarker_heavy.task")
     ap.add_argument("--out", type=Path, default=Path("phase_stress"))
     a = ap.parse_args()
     import pandas as pd
     from golfdb_eval import load_model
     df = pd.read_pickle(a.golfdb / "golfDB.pkl")
-    df = df[(df["split"] == 1) & (df["view"] == "down-the-line")].head(a.limit)
+    df = df[(df["split"] == 1) & (df["view"] == a.view)].head(a.limit)
     model = load_model("numpy")
     a.out.mkdir(parents=True, exist_ok=True)
     clips = []
@@ -222,11 +256,11 @@ def main():
             r = score(marks, e, k)
             r.update(id=cid, slow=slow, crop=used_crop)
             rows.append(r)
-        report = {"condition": name, "all": summary(rows),
+        report = {"condition": name, "view": a.view, "all": summary(rows),
                   "real_time": summary([r for r in rows if not r["slow"]]),
                   "slow_motion": summary([r for r in rows if r["slow"]]), "clips": rows}
-        (a.out / f"{name}.json").write_text(json.dumps(report, ensure_ascii=False, indent=1), encoding="utf-8")
-        print(json.dumps({k: report[k] for k in ("condition", "all", "real_time", "slow_motion")}, ensure_ascii=False),
+        (a.out / f"{name}@{a.view}.json").write_text(json.dumps(report, ensure_ascii=False, indent=1), encoding="utf-8")
+        print(json.dumps({k: report[k] for k in ("condition", "view", "all", "real_time", "slow_motion")}, ensure_ascii=False),
               flush=True)
 
 

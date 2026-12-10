@@ -1,0 +1,40 @@
+"""python tools/robustness/test_phase_stress.py"""
+import sys
+from pathlib import Path
+
+import numpy as np
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from phase_stress import CANVAS, PAD_FRAMES, condition, score  # noqa: E402
+
+FRAMES = [np.full((160, 160, 3), i, np.uint8) for i in range(90)]
+EVENTS = np.array([10, 20, 30, 40, 45, 50, 60, 80])
+
+
+def test_fps_and_interp():
+    f, e, k = condition("fps10", FRAMES, EVENTS)
+    assert len(f) == 30 and k == 1 and list(e[:2]) == [3, 7]
+    f, e, k = condition("fps10_interp", FRAMES, EVENTS)
+    assert len(f) == 88 and k == 3 and f[1][0, 0, 0] == 1 and f[3][0, 0, 0] == 3
+
+
+def test_small_and_trim():
+    f, _, _ = condition("tiny", FRAMES, EVENTS)
+    assert f[0].shape[:2] == CANVAS
+    f, e, _ = condition("fromtakeaway_pad", FRAMES, EVENTS)
+    assert len(f) == 70 + PAD_FRAMES and e[1] == PAD_FRAMES and f[0][0, 0, 0] == 20
+
+
+def test_score_maps_back():
+    marks = {"address": 30, "takeaway": 60, "midBackswing": 90, "top": 120, "midDownswing": 135, "impact": 150,
+             "finish": 240}
+    r = score(marks, EVENTS, 3)
+    assert all(r["correct"].values())
+    assert not any(score({}, EVENTS, 1)["correct"].values())
+
+
+if __name__ == "__main__":
+    for name, fn in list(globals().items()):
+        if name.startswith("test_"):
+            fn()
+    print("ok")

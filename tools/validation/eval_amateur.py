@@ -126,12 +126,31 @@ def find_video(row: dict, videos: Path) -> Path | None:
     return None
 
 
+def app_phases(path: Path, backend: str, pose_model: Path) -> tuple[tuple[int, int, int] | None, str]:
+    """The App's phases: SwingNet on the whole frame, then the person-crop retry (SwingAnalyzer.analyse)."""
+    from fallback_audit import pose_normalised
+    from golfdb_eval import load_model, probabilities
+    from person_crop import estimate, phases_from_probs, read_frames_cropped
+    from run_path import swingnet_phases
+
+    phases = swingnet_phases(path, backend)
+    if phases is not None:
+        return phases, ""
+    crop = estimate(pose_normalised(path, pose_model))
+    if crop is None:
+        return None, "没有识别出挥杆阶段；人物框不稳定或太小，没有做人物增强"
+    phases = phases_from_probs(probabilities(load_model(backend), read_frames_cropped(path, crop)))
+    if phases is None:
+        return None, "人物增强后仍没有识别出挥杆阶段"
+    return tuple(phases), "人物增强候选"
+
+
 def run_pipeline(rows: list[dict], videos: Path, out: Path, calibration: Path | None, backend: str) -> None:
     sys.path.insert(0, str(ROOT / "tools" / "faults"))
     sys.path.insert(0, str(ROOT / "tools" / "benchmark"))
     import numpy as np
     from path_fault import analyze
-    from run_path import pose_landmarks, read_video, swingnet_phases
+    from run_path import pose_landmarks, read_video
 
     model = ROOT / "CoachMe" / "Resources" / "pose_landmarker_heavy.task"
     if not model.exists():
@@ -145,9 +164,9 @@ def run_pipeline(rows: list[dict], videos: Path, out: Path, calibration: Path | 
             row.update(coachme_verdict="", coachme_reason="本地没有视频")
             print(f"{n}/{len(rows)} {row['clip_id']}: 本地没有视频", flush=True)
             continue
-        phases = swingnet_phases(path, backend)
+        phases, note = app_phases(path, backend, model)
         if phases is None:
-            r = {"verdict": REFUSED, "reason": "没有识别出挥杆阶段"}
+            r = {"verdict": REFUSED, "reason": note}
         else:
             npy = cache / f"{row['clip_id']}.npy"
             if npy.exists():
@@ -157,6 +176,8 @@ def run_pipeline(rows: list[dict], videos: Path, out: Path, calibration: Path | 
                 lms = pose_landmarks(frames, fps, model)
                 np.save(npy, lms)
             r = analyze(lms, *phases, calibration=cal)
+            if note:
+                r["reason"] = "；".join(x for x in (r.get("reason"), note) if x)
         row.update(coachme_verdict=r["verdict"], coachme_offset=r.get("offset", ""),
                    coachme_confidence=r.get("confidence") or "", coachme_reason=r.get("reason", ""))
         print(f"{n}/{len(rows)} {row['clip_id']}: {r['verdict']} {r.get('offset', '')} {r.get('reason', '')}", flush=True)

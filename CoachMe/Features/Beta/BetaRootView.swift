@@ -261,8 +261,20 @@ struct BetaAnalysingView: View {
             } catch is CancellationError {
             } catch AnalysisError.cancelled {
             } catch {
-                self.error = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
+                self.error = describe(error)
             }
+        }
+    }
+
+    /// The detailed error texts are Chinese only; English gets the closest beta string.
+    private func describe(_ error: Error) -> String {
+        guard s.language == .en else {
+            return (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
+        }
+        switch error {
+        case AnalysisError.noFramesProduced: return s.analysisNoFrames
+        case AnalysisError.video(.unsupportedCodec), VideoReaderError.unsupportedCodec: return s.analysisUnsupportedCodec
+        default: return s.analysisFailedDetail
         }
     }
 }

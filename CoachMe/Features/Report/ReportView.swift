@@ -329,7 +329,7 @@ struct ReportView: View {
     }
 
     private func withPath(_ context: SwingAnalysisContext) -> SwingAnalysisContext {
-        let phase = discussion?.phase.flatMap { context.markedPhases.contains($0) ? $0 : nil }
+        let phase = discussion.flatMap { context.markedPhases.contains($0.phase) ? $0.phase : nil }
         var context = context.withSelection(phase: phase, timestampSeconds: phase == nil ? nil : discussion?.time)
         context.downswingPath = swing.cameraView == .downTheLine ? path.map { SwingAnalysisContext.DownswingPathSummary($0) } : nil
         return context

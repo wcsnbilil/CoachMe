@@ -253,10 +253,11 @@ struct BetaAnalysingView: View {
                 guard let movie = try await item.loadTransferable(type: VideoFile.self) else {
                     throw AnalysisError.noFramesProduced
                 }
+                defer { try? FileManager.default.removeItem(at: movie.url) }
                 let record = try await BetaAnalysisRunner.analyse(videoURL: movie.url, library: library) { p in
                     progress = p
                 }
-                try? FileManager.default.removeItem(at: movie.url)
+                guard !Task.isCancelled else { return }
                 onDone(record)
             } catch is CancellationError {
             } catch AnalysisError.cancelled {

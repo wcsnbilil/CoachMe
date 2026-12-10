@@ -21,6 +21,7 @@ struct ImportView: View {
     @State private var loadTask: Task<Void, Never>?
     @State private var pickerItem: PhotosPickerItem?
     @State private var videoURL: URL?
+    @State private var pickedCopy: URL?
     @State private var assetDuration: Double = 0
     @State private var clipStart: Double = 0
     @State private var clipEnd: Double = 0
@@ -69,7 +70,7 @@ struct ImportView: View {
         }
         .interactiveDismissDisabled(phase == .analysing)
         .task { if let initialVideoURL, videoURL == nil { await prepareVideo(initialVideoURL) } }
-        .onDisappear { loadTask?.cancel(); analysisTask?.cancel(); preview?.pause() }
+        .onDisappear { loadTask?.cancel(); analysisTask?.cancel(); preview?.pause(); replacePickedCopy(with: nil) }
         .onChange(of: clipStart) { _, time in
             preview?.pause()
             preview?.seek(to: CMTime(seconds: time, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero)
@@ -368,6 +369,7 @@ struct ImportView: View {
     // MARK: - Actions
 
     private func load(_ item: PhotosPickerItem) async {
+        pickerItem = nil
         phase = .loading
         videoURL = nil
         preview?.pause()
@@ -379,13 +381,22 @@ struct ImportView: View {
             guard let movie = try await item.loadTransferable(type: VideoFile.self) else {
                 throw ImportError.unreadable
             }
-            try Task.checkCancellation()
+            guard !Task.isCancelled else {
+                try? FileManager.default.removeItem(at: movie.url)
+                return
+            }
+            replacePickedCopy(with: movie.url)
             await prepareVideo(movie.url)
         } catch is CancellationError { return }
         catch {
             errorMessage = "读取视频失败：\(error.localizedDescription)"
             phase = .failed
         }
+    }
+
+    private func replacePickedCopy(with url: URL?) {
+        if let pickedCopy, pickedCopy != url { try? FileManager.default.removeItem(at: pickedCopy) }
+        pickedCopy = url
     }
 
     private func prepareVideo(_ url: URL) async {

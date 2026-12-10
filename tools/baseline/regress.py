@@ -10,7 +10,6 @@ swing that get the same verdict.
 """
 import argparse
 import json
-import subprocess
 import sys
 from collections import Counter
 from pathlib import Path
@@ -23,6 +22,7 @@ sys.path.insert(0, str(ROOT / "tools" / "baseline"))
 import path_fault  # noqa: E402
 from compare import pair_agreement  # noqa: E402
 from uncertainty import describe_interval, describe_paired  # noqa: E402
+from snapshot import expected_at  # noqa: E402
 
 DATA = ROOT / "baseline" / "golfdb400"
 EXPECTED = DATA / "expected.json"
@@ -108,11 +108,10 @@ def compare(result):
 
 
 def against(ref):
-    shown = subprocess.run(["git", "show", f"{ref}:{EXPECTED.relative_to(ROOT)}"], capture_output=True, text=True, cwd=ROOT)
-    if shown.returncode != 0:
+    old = expected_at(ref, EXPECTED.relative_to(ROOT), ROOT)
+    if old is None:
         print(f"{ref} 上还没有 expected.json")
         return 0
-    old = json.loads(shown.stdout)
     new = json.loads(EXPECTED.read_text(encoding="utf-8"))
     before, now = old["metrics"], new["metrics"]
     failed = 0

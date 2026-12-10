@@ -58,14 +58,15 @@ def interpolate(frames, k):
 
 
 def place(frames, scale, canvas=CANVAS):
-    """Golfer clip pasted (optionally shrunk) in the middle of a wide frame. The background is the clip itself
-    stretched and blurred past recognition: mirrored or tiled edges would add copies of the golfer."""
+    """Golfer clip pasted (optionally shrunk) in the middle of a wide frame, on a still background: the first
+    frame stretched and blurred past recognition (mirrored or tiled edges would add copies of the golfer)."""
     import cv2
     H, W = canvas
+    back = cv2.GaussianBlur(cv2.resize(frames[0], (W // 8, H // 8), interpolation=cv2.INTER_AREA), (0, 0), 6)
+    back = cv2.resize(back, (W, H), interpolation=cv2.INTER_LINEAR)
     out = []
     for img in frames:
-        canvas = cv2.GaussianBlur(cv2.resize(img, (W // 8, H // 8), interpolation=cv2.INTER_AREA), (0, 0), 6)
-        canvas = cv2.resize(canvas, (W, H), interpolation=cv2.INTER_LINEAR)
+        canvas = back.copy()
         if scale != 1:
             img = cv2.resize(img, None, fx=scale, fy=scale, interpolation=cv2.INTER_AREA)
         h, w = img.shape[:2]
@@ -123,7 +124,7 @@ def condition(name, frames, events):
             frames = place(frames, 0.5)
         elif p == "portrait":
             frames = place(frames, 1.0, PORTRAIT)
-        elif p == "aspectcrop":
+        elif p in ("aspectcrop", "motion"):
             pass
         elif p == "fromtakeaway":
             frames, events = trim_start(frames, events, 1)
@@ -185,18 +186,57 @@ def pose(frames, model: Path, fps=30.0):
     return out
 
 
-def app_marks(model, frames, pose_model: Path, aspect_crop=False):
-    """The App's phases for one clip: whole frame, then the person-crop retry. -> (marks, used_crop)."""
+def motion_box(frames, margin=0.25):
+    """Square box (x, y, w, h normalised) around where the picture changes most: the swinging golfer and
+    club on a tripod clip. None when nothing stands out (static clip, or the whole picture moves)."""
+    import cv2
+    small = [cv2.cvtColor(cv2.resize(f, None, fx=0.25, fy=0.25, interpolation=cv2.INTER_AREA), cv2.COLOR_BGR2GRAY)
+             .astype(np.float32) for f in frames]
+    if len(small) < 3:
+        return None
+    acc = np.mean([np.abs(b - a) for a, b in zip(small, small[1:])], axis=0)
+    acc = cv2.GaussianBlur(acc, (0, 0), 2)
+    thr = max(acc.mean() + 3 * acc.std(), 2.0)
+    mask = (acc > thr).astype(np.uint8)
+    n, labels, stats, _ = cv2.connectedComponentsWithStats(mask)
+    if n < 2:
+        return None
+    k = 1 + int(np.argmax(stats[1:, cv2.CC_STAT_AREA]))
+    x, y, w, h = stats[k, :4]
+    H, W = acc.shape
+    if w * h > 0.6 * W * H:
+        return None
+    side = max(w, h) * (1 + 2 * margin)
+    cx, cy = x + w / 2, y + h / 2
+    left, top = max(0.0, cx - side / 2), max(0.0, cy - side / 2)
+    right, bottom = min(W, cx + side / 2), min(H, cy + side / 2)
+    return left / W, top / H, (right - left) / W, (bottom - top) / H
+
+
+def pose_rate(lms):
+    return float(np.mean([len(f) == 33 for f in lms])) if lms else 0.0
+
+
+def app_marks(model, frames, pose_model: Path, aspect_crop=False, motion=False):
+    """The App's phases for one clip: whole frame, then the person-crop retry.
+    motion: retry on motion_box instead of the pose-based PersonCrop (candidate fix).
+    -> (marks, used_crop, share of frames with a pose or None when pose did not run)."""
     from golfdb_eval import probabilities
     from person_crop import estimate
     marks = selector_marks(probabilities(model, to_input(frames)))
     if marks:
-        return marks, False
+        return marks, False, None
     h, w = frames[0].shape[:2]
-    crop = estimate(pose(frames, pose_model), aspect=w / h if aspect_crop else None)
+    if motion:
+        crop = motion_box(frames)
+        rate = None
+    else:
+        lms = pose(frames, pose_model)
+        rate = pose_rate(lms)
+        crop = estimate(lms, aspect=w / h if aspect_crop else None)
     if crop is None:
-        return {}, False
-    return selector_marks(probabilities(model, to_input(frames, crop))), True
+        return {}, False, rate
+    return selector_marks(probabilities(model, to_input(frames, crop))), True, rate
 
 
 def selector_marks(probs):
@@ -229,6 +269,8 @@ def summary(rows):
         "clips": n,
         "no_phases": round(float(np.mean([not any(r["marks"].values()) for r in rows])), 3),
         "crop_used": round(float(np.mean([r["crop"] for r in rows])), 3),
+        "pose_rate_when_retried": (None if not any(r.get("pose_rate") is not None for r in rows) else
+                                   round(float(np.mean([r["pose_rate"] for r in rows if r.get("pose_rate") is not None])), 3)),
         "pce": round(float(c.mean()), 3),
         "top_impact": round(float(c[:, [idx["top"], idx["impact"]]].mean()), 3),
         "address_top_impact_all_ok": round(float(c[:, [idx["address"], idx["top"], idx["impact"]]].all(1).mean()), 3),
@@ -262,9 +304,10 @@ def main():
         rows = []
         for cid, slow, frames, events in clips:
             f, e, k = condition(name, frames, events)
-            marks, used_crop = app_marks(model, f, a.pose_model, "aspectcrop" in name.split("_"))
+            parts = name.split("_")
+            marks, used_crop, rate = app_marks(model, f, a.pose_model, "aspectcrop" in parts, "motion" in parts)
             r = score(marks, e, k)
-            r.update(id=cid, slow=slow, crop=used_crop)
+            r.update(id=cid, slow=slow, crop=used_crop, pose_rate=rate)
             rows.append(r)
         report = {"condition": name, "view": a.view, "all": summary(rows),
                   "real_time": summary([r for r in rows if not r["slow"]]),

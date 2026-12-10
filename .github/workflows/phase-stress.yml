@@ -43,6 +43,7 @@ jobs:
           - {group: small, view: down-the-line, conditions: "small"}
           - {group: tiny, view: down-the-line, conditions: "tiny"}
           - {group: aspectcrop, view: down-the-line, conditions: "small_aspectcrop,tiny_aspectcrop"}
+          - {group: motion, view: down-the-line, conditions: "small_motion,tiny_motion,portrait_motion,small_fps10_motion"}
           - {group: portrait, view: down-the-line, conditions: "portrait,portrait_aspectcrop"}
           - {group: cut, view: down-the-line, conditions: "cuttop,cutbottom"}
           - {group: oblique, view: down-the-line, conditions: "oblique15,oblique30"}

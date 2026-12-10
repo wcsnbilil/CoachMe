@@ -1,7 +1,9 @@
 import XCTest
 import SceneKit
 import Metal
+import simd
 import Model
+import Avatar
 @testable import CoachMe
 
 final class AvatarRenderingTests:XCTestCase {
@@ -37,5 +39,52 @@ final class AvatarRenderingTests:XCTestCase {
             let posed=renderer.snapshot(atTime:0,with:CGSize(width:700,height:850),antialiasingMode:.multisampling4X)
             try XCTUnwrap(posed.pngData()).write(to:directory.appendingPathComponent("driven-avatar.png"))
         }
+    }
+
+    @MainActor func testSkinSidesMatchTheRig() throws {
+        let url=try XCTUnwrap(Bundle.main.url(forResource:"GolfAvatar.mesh",withExtension:"json"))
+        let mesh=try XCTUnwrap(JSONSerialization.jsonObject(with:Data(contentsOf:url)) as? [String:Any])
+        let names=try XCTUnwrap(mesh["boneNames"] as? [String])
+        let positions=try XCTUnwrap(mesh["positions"] as? [Double])
+        let weights=try XCTUnwrap(mesh["weights"] as? [Double])
+        let indices=try XCTUnwrap(mesh["boneIndices"] as? [Int])
+        let bind=GolfAvatarPose.bindPose.bones
+        for (index,name) in names.enumerated() where name.hasPrefix("left") || name.hasPrefix("right") {
+            let xs=(0..<positions.count/3).filter { indices[$0*4] == index && weights[$0*4]>0.8 }.map { positions[$0*3] }
+            XCTAssertFalse(xs.isEmpty,name)
+            let bone=try XCTUnwrap(bind.first { $0.name == name })
+            XCTAssertEqual((xs.reduce(0,+)/Double(xs.count)).sign,((bone.start.x+bone.end.x)/2).sign,name)
+        }
+    }
+
+    @MainActor func testDrivenAvatarFacesTheGolfersWay() throws {
+        let avatar=AvatarSceneCoordinator()
+        avatar.camera.position=SCNVector3(0,1.4,3.4)
+        avatar.camera.look(at:SCNVector3(0,0.92,0))
+        let renderer=SCNRenderer(device:MTLCreateSystemDefaultDevice(),options:nil)
+        renderer.scene=avatar.scene; renderer.pointOfView=avatar.camera
+        XCTAssertTrue(renderer.prepare(avatar.scene,shouldAbortBlock:nil))
+        for (name,degrees) in [("avatar_1_face_on",0.0),("avatar_2_down_the_line",90),("avatar_3_from_behind",180)] {
+            let frame=Self.frame(yaw:degrees * .pi/180)
+            avatar.update(frame:frame,showBones:true)
+            let chest=try XCTUnwrap(avatar.scene.rootNode.childNode(withName:"spine",recursively:true))
+            let facing=SIMD3<Float>(Float(sin(degrees * .pi/180)),0,Float(cos(degrees * .pi/180)))
+            let back=chest.simdWorldTransform.columns.2
+            XCTAssertGreaterThan(simd_dot(simd_normalize(SIMD3<Float>(-back.x,0,-back.z)),facing),0.9,name)
+            _=renderer.snapshot(atTime:0,with:CGSize(width:600,height:800),antialiasingMode:.multisampling4X)
+            let image=renderer.snapshot(atTime:0,with:CGSize(width:600,height:800),antialiasingMode:.multisampling4X)
+            if let dir=ProcessInfo.processInfo.environment["COACHME_SCREENSHOT_DIR"],!dir.isEmpty {
+                try XCTUnwrap(image.pngData()).write(to:URL(fileURLWithPath:dir).appendingPathComponent(name+".png"))
+            }
+        }
+    }
+
+    private static func frame(yaw:Double) -> PoseFrame {
+        var marks=Array(repeating:Landmark(0,0,0,visibility:0,presence:0),count:33)
+        for (joint,p) in GolfAvatarPose.rest {
+            let x=p.x*cos(yaw)+p.z*sin(yaw),z = -p.x*sin(yaw)+p.z*cos(yaw)
+            marks[joint.rawValue]=Landmark(x,-(p.y-0.96),-z,visibility:1,presence:1)
+        }
+        return PoseFrame(timestampSeconds:yaw+1,imageLandmarks:[],worldLandmarks:marks,detectedPersonCount:1)
     }
 }

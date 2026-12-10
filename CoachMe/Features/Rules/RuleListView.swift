@@ -198,6 +198,8 @@ struct RuleEditorView: View {
         (hasLower || hasUpper) && sourceNote.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 
+    private var boundsInverted: Bool { hasLower && hasUpper && lower > upper }
+
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 8) {
@@ -225,10 +227,16 @@ struct RuleEditorView: View {
                         boundField("下限", enabled: $hasLower, value: $lower)
                         boundField("上限", enabled: $hasUpper, value: $upper)
                     }
-                    if hasLower || hasUpper { rangePreview }
-                    Text(hasLower || hasUpper ? "只设一侧边界也可以。" : "没有任何边界时，报告会显示“未设置参考范围”。")
-                        .font(.caption)
-                        .foregroundStyle(CoachStyle.textTertiary)
+                    if hasLower || hasUpper, !boundsInverted { rangePreview }
+                    if boundsInverted {
+                        Text("下限不能大于上限。")
+                            .font(.caption)
+                            .foregroundStyle(CoachStyle.alert)
+                    } else {
+                        Text(hasLower || hasUpper ? "只设一侧边界也可以。" : "没有任何边界时，报告会显示“未设置参考范围”。")
+                            .font(.caption)
+                            .foregroundStyle(CoachStyle.textTertiary)
+                    }
                 }
                 .coachCard()
 
@@ -304,7 +312,7 @@ struct RuleEditorView: View {
             ToolbarItem(placement: .confirmationAction) {
                 Button("保存") { save() }
                     .fontWeight(.semibold)
-                    .disabled(phases.isEmpty || needsSource)
+                    .disabled(phases.isEmpty || needsSource || boundsInverted)
             }
         }
         .onAppear(perform: load)

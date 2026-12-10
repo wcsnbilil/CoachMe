@@ -13,9 +13,11 @@ import numpy as np
 JOINTS = [0, 11, 12, 23, 24, 25, 26, 27, 28]  # nose, shoulders, hips, knees, ankles
 
 
-def estimate(landmarks) -> tuple[float, float, float, float] | None:
+def estimate(landmarks, aspect: float | None = None) -> tuple[float, float, float, float] | None:
     """landmarks: per frame a list of 33 [x, y, visibility, presence] normalised, or [] when no pose.
-    Returns (x, y, width, height) normalised, or None like PersonCrop.estimate."""
+    Returns (x, y, width, height) normalised, or None like PersonCrop.estimate.
+    aspect: frame width / height. None keeps the App's current box, whose half-width is a share of the
+    frame width rather than of the person's height (narrow on portrait clips, wide on landscape)."""
     boxes = []
     for fr in landmarks:
         if len(fr) != 33:
@@ -40,7 +42,8 @@ def estimate(landmarks) -> tuple[float, float, float, float] | None:
     cx, cy = (med[0] + med[2]) / 2, (med[1] + med[3]) / 2
     if h <= 0.08:
         return None
-    left, right = max(0.0, cx - h * 0.55), min(1.0, cx + h * 0.55)
+    half = h * 0.55 if aspect is None else h * 0.55 / aspect
+    left, right = max(0.0, cx - half), min(1.0, cx + half)
     top, bottom = max(0.0, cy - h * 0.7), min(1.0, cy + h * 0.7)
     if right - left <= 0.05 or bottom - top <= 0.05:
         return None

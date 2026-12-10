@@ -8,6 +8,7 @@ on:
     paths:
       - tools/robustness/phase_stress.py
       - tools/robustness/phase_stress_report.py
+      - tools/benchmark/person_crop.py
       - .github/workflows/phase-stress.yml
   workflow_dispatch:
     inputs:
@@ -41,6 +42,8 @@ jobs:
           - {group: start-pad, view: down-the-line, conditions: "fromtakeaway_pad,frommidback_pad"}
           - {group: small, view: down-the-line, conditions: "small"}
           - {group: tiny, view: down-the-line, conditions: "tiny"}
+          - {group: aspectcrop, view: down-the-line, conditions: "small_aspectcrop,tiny_aspectcrop"}
+          - {group: portrait, view: down-the-line, conditions: "portrait,portrait_aspectcrop"}
           - {group: cut, view: down-the-line, conditions: "cuttop,cutbottom"}
           - {group: oblique, view: down-the-line, conditions: "oblique15,oblique30"}
           - {group: other-view, view: other, conditions: "none,small"}

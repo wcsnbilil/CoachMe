@@ -21,6 +21,8 @@ def test_fps_and_interp():
 def test_small_and_trim():
     f, _, _ = condition("tiny", FRAMES, EVENTS)
     assert f[0].shape[:2] == CANVAS
+    f, _, _ = condition("portrait_aspectcrop", FRAMES, EVENTS)
+    assert f[0].shape[:2] == (1280, 720)
     f, e, _ = condition("fromtakeaway_pad", FRAMES, EVENTS)
     assert len(f) == 70 + PAD_FRAMES and e[1] == PAD_FRAMES and f[0][0, 0, 0] == 20
 

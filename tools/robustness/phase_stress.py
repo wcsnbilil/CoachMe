@@ -24,6 +24,7 @@ ROOT = HERE.parents[1]
 sys.path.insert(0, str(ROOT / "tools" / "benchmark"))
 
 CANVAS = (720, 1280)  # landscape phone video, H x W
+PORTRAIT = (1280, 720)
 PAD_FRAMES = 15
 SLOW_FPS_STEP = {"fps15": 2, "fps10": 3, "fps6": 5}
 
@@ -56,11 +57,11 @@ def interpolate(frames, k):
     return out
 
 
-def place(frames, scale):
+def place(frames, scale, canvas=CANVAS):
     """Golfer clip pasted (optionally shrunk) in the middle of a wide frame. The background is the clip itself
     stretched and blurred past recognition: mirrored or tiled edges would add copies of the golfer."""
     import cv2
-    H, W = CANVAS
+    H, W = canvas
     out = []
     for img in frames:
         canvas = cv2.GaussianBlur(cv2.resize(img, (W // 8, H // 8), interpolation=cv2.INTER_AREA), (0, 0), 6)
@@ -120,6 +121,10 @@ def condition(name, frames, events):
             frames = place(frames, 1.0)
         elif p == "tiny":
             frames = place(frames, 0.5)
+        elif p == "portrait":
+            frames = place(frames, 1.0, PORTRAIT)
+        elif p == "aspectcrop":
+            pass
         elif p == "fromtakeaway":
             frames, events = trim_start(frames, events, 1)
         elif p == "frommidback":
@@ -180,14 +185,15 @@ def pose(frames, model: Path, fps=30.0):
     return out
 
 
-def app_marks(model, frames, pose_model: Path):
+def app_marks(model, frames, pose_model: Path, aspect_crop=False):
     """The App's phases for one clip: whole frame, then the person-crop retry. -> (marks, used_crop)."""
     from golfdb_eval import probabilities
     from person_crop import estimate
     marks = selector_marks(probabilities(model, to_input(frames)))
     if marks:
         return marks, False
-    crop = estimate(pose(frames, pose_model))
+    h, w = frames[0].shape[:2]
+    crop = estimate(pose(frames, pose_model), aspect=w / h if aspect_crop else None)
     if crop is None:
         return {}, False
     return selector_marks(probabilities(model, to_input(frames, crop))), True
@@ -256,7 +262,7 @@ def main():
         rows = []
         for cid, slow, frames, events in clips:
             f, e, k = condition(name, frames, events)
-            marks, used_crop = app_marks(model, f, a.pose_model)
+            marks, used_crop = app_marks(model, f, a.pose_model, "aspectcrop" in name.split("_"))
             r = score(marks, e, k)
             r.update(id=cid, slow=slow, crop=used_crop)
             rows.append(r)

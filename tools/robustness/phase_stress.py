@@ -57,16 +57,20 @@ def interpolate(frames, k):
 
 
 def place(frames, scale):
-    """Golfer clip pasted (optionally shrunk) in the middle of a wide frame; mirrored edges as background."""
+    """Golfer clip pasted (optionally shrunk) in the middle of a wide frame. The background is the clip itself
+    stretched and blurred past recognition: mirrored or tiled edges would add copies of the golfer."""
     import cv2
     H, W = CANVAS
     out = []
     for img in frames:
+        canvas = cv2.GaussianBlur(cv2.resize(img, (W // 8, H // 8), interpolation=cv2.INTER_AREA), (0, 0), 6)
+        canvas = cv2.resize(canvas, (W, H), interpolation=cv2.INTER_LINEAR)
         if scale != 1:
             img = cv2.resize(img, None, fx=scale, fy=scale, interpolation=cv2.INTER_AREA)
         h, w = img.shape[:2]
         top, left = (H - h) // 2, (W - w) // 2
-        out.append(cv2.copyMakeBorder(img, top, H - h - top, left, W - w - left, cv2.BORDER_REFLECT))
+        canvas[top:top + h, left:left + w] = img
+        out.append(canvas)
     return out
 
 

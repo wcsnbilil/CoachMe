@@ -16,7 +16,7 @@ on:
         default: "120"
 
 concurrency:
-  group: phase-stress-${{ github.ref }}
+  group: phase-stress-${{ github.sha }}
   cancel-in-progress: true
 
 env:

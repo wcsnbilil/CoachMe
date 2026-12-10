@@ -55,7 +55,7 @@ final class LocalStore {
 
     /// Only removes a new, uncommitted import owned by the caller.
     func discardPendingImport(id: UUID, filename: String?) {
-        guard !loadSwings().contains(where: { $0.id == id }) else { return }
+        guard let swings = try? readSwings(), !swings.contains(where: { $0.id == id }) else { return }
         if let filename, filename.hasPrefix(id.uuidString + "."), !filename.contains("/") {
             try? fm.removeItem(at: videosDirectory.appendingPathComponent(filename))
         }
@@ -65,7 +65,18 @@ final class LocalStore {
     // MARK: - Swings
 
     func loadSwings() -> [SwingRecord] {
-        (try? decoder.decode([SwingRecord].self, from: Data(contentsOf: swingsFile))) ?? []
+        (try? readSwings()) ?? []
+    }
+
+    /// Empty only when the file does not exist yet; an unreadable file throws so
+    /// that no read-modify-write overwrites it.
+    func readSwings() throws -> [SwingRecord] {
+        try read([SwingRecord].self, from: swingsFile) ?? []
+    }
+
+    private func read<T: Decodable>(_ type: T.Type, from file: URL) throws -> T? {
+        guard fm.fileExists(atPath: file.path) else { return nil }
+        return try decoder.decode(type, from: Data(contentsOf: file))
     }
 
     func saveSwings(_ swings: [SwingRecord]) throws {
@@ -73,7 +84,7 @@ final class LocalStore {
     }
 
     func upsert(_ swing: SwingRecord) throws {
-        var all = loadSwings()
+        var all = try readSwings()
         if let index = all.firstIndex(where: { $0.id == swing.id }) {
             all[index] = swing
         } else {
@@ -89,17 +100,18 @@ final class LocalStore {
     /// Deletes the record together with every artefact that references it, so no
     /// orphaned cache, report or conversation is left behind.
     func delete(_ swing: SwingRecord) throws {
+        var all = try readSwings()
+        all.removeAll { $0.id == swing.id }
+        try saveSwings(all)
         try? fm.removeItem(at: videoURL(for: swing))
         try? fm.removeItem(at: analysisURL(swingID: swing.id))
         try? fm.removeItem(at: conversationURL(swingID: swing.id))
-        var all = loadSwings()
-        all.removeAll { $0.id == swing.id }
-        try saveSwings(all)
     }
 
     /// Removes caches, videos and chats whose swing no longer exists.
     func pruneOrphans() {
-        let live = Set(loadSwings().map(\.id.uuidString))
+        guard let swings = try? readSwings() else { return }
+        let live = Set(swings.map(\.id.uuidString))
         for directory in [analysesDirectory, chatsDirectory] {
             let files = (try? fm.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil)) ?? []
             for file in files where !live.contains(file.deletingPathExtension().lastPathComponent) {
@@ -107,7 +119,7 @@ final class LocalStore {
             }
         }
         let videos = (try? fm.contentsOfDirectory(at: videosDirectory, includingPropertiesForKeys: nil)) ?? []
-        let referenced = Set(loadSwings().map(\.videoFilename))
+        let referenced = Set(swings.map(\.videoFilename))
         for video in videos where !referenced.contains(video.lastPathComponent) {
             try? fm.removeItem(at: video)
         }
@@ -130,7 +142,11 @@ final class LocalStore {
     // MARK: - Coach rules
 
     func loadRules() -> [CoachRule] {
-        (try? decoder.decode([CoachRule].self, from: Data(contentsOf: rulesFile))) ?? []
+        (try? readRules()) ?? []
+    }
+
+    func readRules() throws -> [CoachRule] {
+        try read([CoachRule].self, from: rulesFile) ?? []
     }
 
     func saveRules(_ rules: [CoachRule]) throws {

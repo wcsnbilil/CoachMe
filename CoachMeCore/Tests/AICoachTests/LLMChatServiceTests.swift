@@ -68,6 +68,11 @@ final class LLMChatServiceTests: XCTestCase {
         XCTAssertFalse(body.contains(SwingPathAnalyzer.Verdict.overTheTop.nameZH))
         XCTAssertTrue(LLMChatService.instructions.contains("downswingPath"))
         XCTAssertEqual(c.withComparison(nil).downswingPath,c.downswingPath)
+        let pointed = c.withSelection(phase:.top,timestampSeconds:1.25)
+        XCTAssertEqual(pointed.selectedPhase,.top)
+        XCTAssertEqual(pointed.selectedTimestampSeconds,1.25)
+        XCTAssertEqual(pointed.downswingPath,c.downswingPath)
+        XCTAssertEqual(pointed.readings,c.readings)
         XCTAssertEqual(sent.downswingPath?.drillZH,PathDrill.overTheTop.zh)
         XCTAssertTrue(LLMChatService.instructions.contains("drillZH"))
     }

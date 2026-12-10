@@ -34,13 +34,13 @@ enum AISettingsStore {
         if status == errSecItemNotFound {
             status = SecItemAdd(query.merging(changes) { _,new in new } as CFDictionary,nil)
         }
-        guard status == errSecSuccess else { throw ChatServiceError.transport("无法保存 API Key 到钥匙串。") }
+        guard status == errSecSuccess else { throw ChatServiceError.invalidRequest("无法保存 API Key 到钥匙串。") }
         UserDefaults.standard.set(try JSONEncoder().encode(config), forKey: "llm.configuration")
     }
     static func remove(_ config: LLMConfiguration) throws {
         let status = SecItemDelete(keyQuery(config) as CFDictionary)
         guard status == errSecSuccess || status == errSecItemNotFound else {
-            throw ChatServiceError.transport("无法删除 API Key。")
+            throw ChatServiceError.invalidRequest("无法删除 API Key。")
         }
     }
     /// The chat service for the saved configuration and its key.

@@ -84,6 +84,7 @@ final class WorkbenchModel {
         defer { findingPhases = false }
         do {
             let marks = try await SwingReview.detectPhases(for: swing, videoURL: library.videoURL(for: swing), poseFrames: poseFrames, usePersonCrop: usePersonCrop)
+            try Task.checkCancellation()
             // Do not overwrite marks added while the background analysis ran.
             guard swing.keyframes.isEmpty else { return }
             if marks.isEmpty {

@@ -121,7 +121,10 @@ struct WorkbenchView: View {
         .toolbar(isLandscape ? .hidden : .visible, for: .navigationBar)
         .toolbarBackground(CoachStyle.background, for: .navigationBar)
         .toolbar { toolbarContent }
-        .onDisappear { phaseTask?.cancel(); model?.playback?.pause() }
+        .onDisappear {
+            if !showingReport { phaseTask?.cancel() }
+            model?.playback?.pause()
+        }
         .task {
             guard model == nil else { return }
             let loaded = WorkbenchModel(swing: swing,
@@ -165,6 +168,7 @@ struct WorkbenchView: View {
         }
         .confirmationDialog("删除这次分析？", isPresented: $confirmingDelete, titleVisibility: .visible) {
             Button("删除分析", role: .destructive) {
+                phaseTask?.cancel()
                 if let model { library.delete(model.swing) }
                 dismiss()
             }

@@ -13,7 +13,7 @@ final class AddressReferenceTests: XCTestCase {
         world[PoseJoint.rightHip.rawValue] = Landmark(-0.15, 0, 0, visibility: 0.9)
         var image = world.map { Landmark($0.position.x + 0.5, $0.position.y + 0.6, 0, visibility: 0.9) }
         for (joint, v) in visibility {
-            image[joint.rawValue] = Landmark(image[joint.rawValue].position, visibility: v)
+            image[joint.rawValue] = Landmark(position: image[joint.rawValue].position, visibility: v)
         }
         return PoseFrame(timestampSeconds: 0, imageLandmarks: image, worldLandmarks: world, detectedPersonCount: people)
     }

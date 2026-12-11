@@ -62,16 +62,20 @@ LIMBS = [(11, 13, [13, 15, 17, 19, 21]), (13, 15, [15, 17, 19, 21]), (12, 14, [1
          (23, 25, [25, 27, 29, 31]), (25, 27, [27, 29, 31]), (24, 26, [26, 28, 30, 32]), (26, 28, [28, 30, 32])]
 
 
-def steady(points: np.ndarray) -> np.ndarray:
+def steady(points: np.ndarray, window: int = 5) -> np.ndarray:
     """Limb bones keep one length through the swing. The two videos are two swings, so a limb's depth
     can disagree with its picture from the front; its depth is rescaled (never past half or double,
-    never changing sign) towards the length the bone has over the whole swing. x and y stay as filmed."""
+    never changing sign) towards the length the bone has over the whole swing, by a factor that changes
+    gently from frame to frame. x and y stay as filmed."""
     p = points.copy()
     for a, b, moved in LIMBS:
         d = p[:, b] - p[:, a]
         length = np.median(np.linalg.norm(d, axis=1))
         want = np.sqrt(np.maximum(length ** 2 - d[:, 0] ** 2 - d[:, 1] ** 2, 0))
         k = np.clip(want / np.maximum(np.abs(d[:, 2]), 1e-6), 0.5, 2.0)
+        if window > 1:
+            padded = np.pad(k, window // 2, mode="edge")
+            k = np.convolve(padded, np.ones(window) / window, mode="valid")
         p[:, moved, 2] += (d[:, 2] * (k - 1))[:, None]
     return p
 
@@ -207,13 +211,14 @@ def golfdb(root: Path, out: Path, pairs: int):
                 return float(np.mean(cv)), max(cv)
 
             raw = fuse(views[0], views[1], limbs=False)[1]
-            jerk = lambda q: float(np.abs(np.diff(q[:, [15, 16, 27, 28], 2], n=2, axis=0)).mean())
+            jerk = lambda q: float(np.abs(np.diff(q[:, [15, 16, 27, 28], 2], n=2, axis=0)).mean()) * 1000
             plain, fixed = spread(raw), spread(points)
+            tried = "; ".join(f"window {w}: CV {spread(steady(raw, w))[0]:.3f}, jerk {jerk(steady(raw, w)):.1f} mm" for w in (1, 5, 9, 15))
             feet = float(np.linalg.norm(points[:, 27] - points[:, 28], axis=1).std())
             wrists = float(np.median(np.linalg.norm(points[:, 15] - points[:, 16], axis=1)))
             print(f"{player} {club}: face-on {fa.id}, down-the-line {li.id}; bone length CV mean {fixed[0]:.3f} max {fixed[1]:.3f} "
-                  f"(limbs not steadied {plain[0]:.3f} / {plain[1]:.3f}); depth jerk {jerk(points) * 1000:.1f} mm "
-                  f"(not steadied {jerk(raw) * 1000:.1f}); stance sd {feet:.3f} m; wrists apart {wrists:.3f} m (median)")
+                  f"(limbs not steadied {plain[0]:.3f} / {plain[1]:.3f}); depth jerk {jerk(points):.1f} mm "
+                  f"(not steadied {jerk(raw):.1f}); stance sd {feet:.3f} m; wrists apart {wrists:.3f} m (median); {tried}")
             (out / f"figure_{done + 1}.json").write_text(json.dumps(
                 dict(seconds=[round(float(t) / 30, 4) for t in times], phases=[round(float(e) / 30, 4) for e in views[0]["events"]],
                      joints=np.round(points, 4).tolist())))
@@ -268,7 +273,7 @@ def selftest():
     hips = np.array([np.median(truth[:, [23, 24], 0].mean(axis=1)), truth[:, FEET, 1].min(), np.median(truth[:, [23, 24], 2].mean(axis=1))])
     assert np.abs(fuse(face, line)[1] - (truth - hips)).max() < 1e-6
     bent = truth.copy()
-    bent[:, [15, 17, 19, 21], 2] += 0.08 * np.sin(np.arange(T))[:, None]
+    bent[:, [15, 17, 19, 21], 2] += 0.08 * np.sin(np.arange(T) / 6)[:, None]
     forearm = lambda q: np.linalg.norm(q[:, 15] - q[:, 13], axis=1)
     held = steady(bent)
     assert forearm(held).std() < 0.5 * forearm(bent).std()

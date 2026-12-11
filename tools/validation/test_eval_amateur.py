@@ -50,6 +50,18 @@ def test_template_matches_columns():
     assert all(r["source_url"] and not r["coachme_verdict"] for r in rows)
 
 
+
+def test_metrics_only_runs_from_repo_root():
+    import subprocess
+    root = HERE.parents[1]
+    r = subprocess.run([sys.executable, str(HERE / "eval_amateur.py"), "--sheet", str(HERE / "clips_template.csv"),
+                        "--metrics-only"], cwd=root, capture_output=True, text=True, encoding="utf-8")
+    assert r.returncode == 0, r.stderr
+    r = subprocess.run([sys.executable, str(HERE / "eval_amateur.py"), "--sheet", str(HERE / "clips_template.csv"),
+                        "--videos", str(root)], cwd=root, capture_output=True, text=True, encoding="utf-8")
+    assert r.returncode != 0 and "outside the repo" in r.stderr, r.stderr
+
+
 if __name__ == "__main__":
     for name, fn in list(globals().items()):
         if name.startswith("test_"):

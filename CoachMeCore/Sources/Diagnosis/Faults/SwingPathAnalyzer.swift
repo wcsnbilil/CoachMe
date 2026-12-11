@@ -302,8 +302,7 @@ public struct SwingPathAnalyzer: Sendable {
 
         let shoulderWidth = abs(body[J.lSh].0 - body[J.rSh].0) / torso
         let hipWidth = abs(body[J.lHip].0 - body[J.rHip].0) / torso
-        // path_fault.camera_check rounds the widths to 3 decimals before comparing; so does this.
-        let widest = [shoulderWidth, hipWidth].filter(\.isFinite).max().map { ($0 * 1000).rounded(.toNearestOrEven) / 1000 } ?? .nan
+        let widest = Self.widestLine([shoulderWidth, hipWidth])
         if widest > maxLineWidth * (1 + Self.lowCameraMargin) {
             var r = Result.refused(.cameraOffAxis)
             r.shoulderWidth = shoulderWidth; r.hipWidth = hipWidth; r.addressFrame = address
@@ -372,6 +371,11 @@ public struct SwingPathAnalyzer: Sendable {
 
     enum J {
         static let nose = 0, lSh = 11, rSh = 12, lWr = 15, rWr = 16, lHip = 23, rHip = 24
+    }
+
+    /// path_fault.camera_check rounds the widths to 3 decimals before comparing.
+    static func widestLine(_ widths: [Double]) -> Double {
+        widths.filter(\.isFinite).max().map { ($0 * 1000).rounded(.toNearestOrEven) / 1000 } ?? .nan
     }
 
     static func nanMean2(_ a: (Double, Double), _ b: (Double, Double)) -> (Double, Double) {

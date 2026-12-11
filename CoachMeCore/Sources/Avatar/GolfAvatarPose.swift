@@ -41,11 +41,26 @@ public struct GolfAvatarPose: Sendable {
             points[joint]=fit.point(image:image,depth:world.z)
             if (frame.imageLandmark(joint)?.visibility ?? 1) < 0.5 { inferred.insert(joint) }
         }
+        guard Self.drawable(points) else { self=GolfAvatarPose(frame:frame); return }
+        self=GolfAvatarPose(joints:points,estimated:inferred)
+    }
+    /// A figure measured from two cameras: every joint stands where it was measured, in all three directions.
+    public init(figure: TwoViewFigure?) {
+        var points:[PoseJoint:Vector3]=[:]
+        for joint in Array(Self.rest.keys)+Self.detail {
+            guard let figure,figure.joints.indices.contains(joint.rawValue) else { continue }
+            let p=figure.joints[joint.rawValue]
+            if p.x.isFinite,p.y.isFinite,p.z.isFinite { points[joint]=p }
+        }
+        guard Self.drawable(points) else { self=GolfAvatarPose(frame:nil); return }
+        self=GolfAvatarPose(joints:points,estimated:[])
+    }
+    private static func drawable(_ points:[PoseJoint:Vector3]) -> Bool {
         guard Self.rest.keys.allSatisfy({ points[$0] != nil }),
               let ls=points[.leftShoulder],let rs=points[.rightShoulder],let lh=points[.leftHip],let rh=points[.rightHip],
               (rh-lh).length > 0.02,let across=(rs-ls).normalized(),let up=((ls+rs)/2-(lh+rh)/2).normalized(),
-              (rs-ls).length > 0.02,((ls+rs)/2-(lh+rh)/2).length > 0.05,up.cross(across).length > 0.1 else { self=GolfAvatarPose(frame:frame); return }
-        self=GolfAvatarPose(joints:points,estimated:inferred)
+              (rs-ls).length > 0.02,((ls+rs)/2-(lh+rh)/2).length > 0.05,up.cross(across).length > 0.1 else { return false }
+        return true
     }
     /// Separated hands for skin binding: the standard golf pose is an animation of this mesh.
     public static var bindPose: GolfAvatarPose {

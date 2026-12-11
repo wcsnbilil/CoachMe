@@ -16,6 +16,10 @@ on:
 permissions:
   contents: write   # 只用来把骨架图推到 ci-screenshots 分支
 
+defaults:
+  run:
+    shell: bash
+
 jobs:
   fuse:
     name: 合成 + 骨架图
@@ -43,7 +47,6 @@ jobs:
           fi
       - name: 合成
         run: |
-          set -o pipefail
           sudo apt-get update -q && sudo apt-get install -y -q libegl1 libgles2 libgl1
           pip install --quiet mediapipe opencv-python-headless numpy pandas
           bash tools/download-model.sh heavy

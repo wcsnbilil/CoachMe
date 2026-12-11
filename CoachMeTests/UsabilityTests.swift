@@ -2,6 +2,7 @@ import XCTest
 import AVFoundation
 import Model
 import AICoach
+import Diagnosis
 @testable import CoachMe
 
 final class UsabilityTests: XCTestCase {
@@ -88,6 +89,25 @@ final class UsabilityTests: XCTestCase {
         try store.upsert(record)
         store.discardPendingImport(id:record.id,filename:record.videoFilename)
         XCTAssertTrue(FileManager.default.fileExists(atPath:file.path))
+    }
+    @MainActor func testUnreadableLibraryIsNeverOverwrittenOrPruned() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at:root) }
+        let store = LocalStore(root:root)
+        let swingsFile = root.appendingPathComponent("swings.json")
+        let rulesFile = root.appendingPathComponent("rules.json")
+        let unreadable = Data("[{\"future\":true}]".utf8)
+        try unreadable.write(to:swingsFile)
+        try unreadable.write(to:rulesFile)
+        let video = store.videosDirectory.appendingPathComponent("keep.mov")
+        try Data([1]).write(to:video)
+        let library = SwingLibrary(store:store)
+        XCTAssertTrue(FileManager.default.fileExists(atPath:video.path))
+        XCTAssertThrowsError(try store.upsert(swing()))
+        XCTAssertThrowsError(try store.delete(swing()))
+        library.delete(rule:CoachRule(metricID:.shoulderLineRotation,metricDefinitionHash:"x",phases:[.top],side:.bilateral))
+        XCTAssertEqual(try Data(contentsOf:swingsFile),unreadable)
+        XCTAssertEqual(try Data(contentsOf:rulesFile),unreadable)
     }
     @MainActor func testManualMarkersMustRemainOrdered() {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)

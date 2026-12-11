@@ -118,6 +118,9 @@ final class UsabilityTests: XCTestCase {
         XCTAssertEqual(question.status,.failed)
         await model.retry(question)
         XCTAssertEqual(model.conversation.messages.filter { $0.role == .user }.count,1)
-        XCTAssertEqual(model.conversation.messages.first?.id,question.id)
+        let users = model.conversation.messages.filter { $0.role == .user }
+        XCTAssertEqual(users.first?.id,question.id)
+        XCTAssertNotEqual(model.conversation.messages.first?.id,question.id,"重试的问题移到失败提示之后")
+        XCTAssertEqual(model.conversation.messages.dropLast().last?.id,question.id)
     }
 }

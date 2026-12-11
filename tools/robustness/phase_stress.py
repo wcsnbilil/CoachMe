@@ -213,6 +213,12 @@ def motion_box(frames, margin=0.25):
     return left / W, top / H, (right - left) / W, (bottom - top) / H
 
 
+def crop_frames(frames, crop):
+    H, W = frames[0].shape[:2]
+    x, y = int(W * crop[0]), int(H * crop[1])
+    return [f[y:y + max(1, int(H * crop[3])), x:x + max(1, int(W * crop[2]))] for f in frames]
+
+
 def pose_rate(lms):
     return float(np.mean([len(f) == 33 for f in lms])) if lms else 0.0
 
@@ -220,7 +226,7 @@ def pose_rate(lms):
 def app_marks(model, frames, pose_model: Path, aspect_crop=False, motion=False):
     """The App's phases for one clip: whole frame, then the person-crop retry.
     motion: retry on motion_box instead of the pose-based PersonCrop (candidate fix).
-    -> (marks, used_crop, share of frames with a pose or None when pose did not run)."""
+    -> (marks, used_crop, share of frames with a pose — on the whole frame, or on the motion box — or None)."""
     from golfdb_eval import probabilities
     from person_crop import estimate
     marks = selector_marks(probabilities(model, to_input(frames)))
@@ -229,7 +235,7 @@ def app_marks(model, frames, pose_model: Path, aspect_crop=False, motion=False):
     h, w = frames[0].shape[:2]
     if motion:
         crop = motion_box(frames)
-        rate = None
+        rate = None if crop is None else pose_rate(pose(crop_frames(frames, crop), pose_model))
     else:
         lms = pose(frames, pose_model)
         rate = pose_rate(lms)

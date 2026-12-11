@@ -8,6 +8,7 @@ on:
     paths:
       - tools/robustness/phase_stress.py
       - tools/robustness/phase_stress_report.py
+      - tools/robustness/phase_stress_matrix.json
       - tools/benchmark/person_crop.py
       - .github/workflows/phase-stress.yml
   workflow_dispatch:
@@ -28,43 +29,27 @@ defaults:
     shell: bash
 
 jobs:
+  plan:
+    runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.m.outputs.matrix }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: m
+        name: 本次要跑的情况（push 跑 run 列表，手动触发跑 all）
+        run: |
+          key=${{ github.event_name == 'workflow_dispatch' && 'all' || 'run' }}
+          echo "matrix=$(python3 -c "import json;print(json.dumps(json.load(open('tools/robustness/phase_stress_matrix.json'))['$key']))")" >> "$GITHUB_OUTPUT"
+
   run:
+    needs: plan
     name: ${{ matrix.condition }}@${{ matrix.view }}
     runs-on: ubuntu-latest
     timeout-minutes: 350
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - {view: down-the-line, condition: none}
-          - {view: down-the-line, condition: fps15}
-          - {view: down-the-line, condition: fps10}
-          - {view: down-the-line, condition: fps6}
-          - {view: down-the-line, condition: fps10_interp}
-          - {view: down-the-line, condition: fps6_interp}
-          - {view: down-the-line, condition: fromtakeaway}
-          - {view: down-the-line, condition: frommidback}
-          - {view: down-the-line, condition: toimpact}
-          - {view: down-the-line, condition: fromtakeaway_pad}
-          - {view: down-the-line, condition: frommidback_pad}
-          - {view: down-the-line, condition: small}
-          - {view: down-the-line, condition: tiny}
-          - {view: down-the-line, condition: small_aspectcrop}
-          - {view: down-the-line, condition: tiny_aspectcrop}
-          - {view: down-the-line, condition: portrait}
-          - {view: down-the-line, condition: portrait_aspectcrop}
-          - {view: down-the-line, condition: cuttop}
-          - {view: down-the-line, condition: cutbottom}
-          - {view: down-the-line, condition: oblique15}
-          - {view: down-the-line, condition: oblique30}
-          - {view: down-the-line, condition: small_motion}
-          - {view: down-the-line, condition: tiny_motion}
-          - {view: down-the-line, condition: portrait_motion}
-          - {view: down-the-line, condition: small_fps10}
-          - {view: down-the-line, condition: small_fps10_motion}
-          - {view: down-the-line, condition: tiny_fps6}
-          - {view: other, condition: none}
-          - {view: other, condition: small}
+        include: ${{ fromJSON(needs.plan.outputs.matrix) }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5

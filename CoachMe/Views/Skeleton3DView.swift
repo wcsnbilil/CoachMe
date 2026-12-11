@@ -79,7 +79,7 @@ struct AvatarSceneView: UIViewRepresentable {
         if context.coordinator.lastReset != reset {
             context.coordinator.lastReset=reset
             context.coordinator.camera.position=SCNVector3(Float(sin(angle)*3.4),AvatarSceneCoordinator.eyeHeight,Float(cos(angle)*3.4))
-            context.coordinator.camera.look(at:SCNVector3(0,AvatarSceneCoordinator.eyeHeight,0))
+            context.coordinator.camera.look(at:SCNVector3(0,AvatarSceneCoordinator.eyeHeight,0),up:SCNVector3(0,1,0),localFront:SCNVector3(0,0,-1))
             view.pointOfView=context.coordinator.camera
         }
     }

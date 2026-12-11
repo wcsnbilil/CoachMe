@@ -191,12 +191,12 @@ final class AvatarRenderingTests:XCTestCase {
             for degrees in angles {
                 let yaw=degrees * .pi/180
                 avatar.camera.position=SCNVector3(Float(sin(yaw)*3.4),AvatarSceneCoordinator.eyeHeight,Float(cos(yaw)*3.4))
-                avatar.camera.look(at:SCNVector3(0,AvatarSceneCoordinator.eyeHeight,0))
+                avatar.camera.look(at:SCNVector3(0,AvatarSceneCoordinator.eyeHeight,0),up:SCNVector3(0,1,0),localFront:SCNVector3(0,0,-1))
                 _=renderer.snapshot(atTime:0,with:tile,antialiasingMode:.multisampling4X)
                 tiles.append(renderer.snapshot(atTime:0,with:tile,antialiasingMode:.multisampling4X))
             }
             avatar.camera.position=SCNVector3(0,4.4,0.001)
-            avatar.camera.look(at:SCNVector3(0,0,0))
+            avatar.camera.look(at:SCNVector3(0,0,0),up:SCNVector3(0,0,-1),localFront:SCNVector3(0,0,-1))
             _=renderer.snapshot(atTime:0,with:tile,antialiasingMode:.multisampling4X)
             tiles.append(renderer.snapshot(atTime:0,with:tile,antialiasingMode:.multisampling4X))
             sheets.append(UIGraphicsImageRenderer(size:CGSize(width:tile.width*CGFloat(tiles.count),height:tile.height)).image { _ in

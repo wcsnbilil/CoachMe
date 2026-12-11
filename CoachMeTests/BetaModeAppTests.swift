@@ -52,6 +52,29 @@ final class BetaModeAppTests: XCTestCase {
         XCTAssertNotNil(turnable.figure)
     }
 
+    /// One video is enough for a figure that can be turned, once all seven phases are known; it opens at the filming angle.
+    @MainActor
+    func testOneVideoWithAllPhasesGivesAFigureThatOpensAtTheFilmingAngle() async throws {
+        let url = try XCTUnwrap(Bundle(for: type(of: self)).url(forResource: "swing3s", withExtension: "mp4"))
+        let asset = AVURLAsset(url: url)
+        let analyzer = SwingAnalyzer(detector: MediaPipePoseDetector(), phaseDetector: SwingNetPhaseDetector())
+        let frames = try await analyzer.analyse(asset: asset, timeRange: nil) { _ in }
+        let size = try await BetaAnalysisRunner.presentedSize(asset)
+        let start = try XCTUnwrap(frames.first).timestampSeconds, end = try XCTUnwrap(frames.last).timestampSeconds
+        let phases = SwingPhase.allCases.enumerated().map {
+            Keyframe(phase: $1, timestampSeconds: start + (end - start) * Double($0) / Double(SwingPhase.allCases.count - 1))
+        }
+        let filmed = TwoViewReplay.Filmed(frames: frames, keyframes: phases, aspect: size.width / size.height)
+        let learned = try XCTUnwrap(TwoViewReplay.learned(filmed, camera: .downTheLine, handedness: .rightHanded))
+        XCTAssertGreaterThan(learned.figures.count, 10)
+        XCTAssertEqual(abs(learned.cameraYaw), .pi / 2, accuracy: 1e-9)
+        let scene = BetaReplay3DView.turnable(figure: learned.figures[0], yaw: learned.cameraYaw)
+        XCTAssertTrue(scene.orbit)
+        XCTAssertEqual(scene.angle, learned.cameraYaw)
+        XCTAssertNil(TwoViewReplay.learned(TwoViewReplay.Filmed(frames: frames, keyframes: Array(phases.dropLast()), aspect: filmed.aspect),
+                                           camera: .downTheLine, handedness: .rightHanded))
+    }
+
     @MainActor
     func testFaceOnAndDownTheLineSwingsAreLinedUpAtTheirSharedPhases() throws {
         func filmed(faceOn: Bool, phases: [(SwingPhase, Double)]) -> TwoViewReplay.Filmed {

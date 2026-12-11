@@ -181,6 +181,11 @@ public struct BetaStrings: Sendable {
                                             "Left/right and height come from the face-on video, depth from the down-the-line video. Drag to turn the figure. No angles are shown.") }
     public var replay3DTwoSwings: String { t("两段视频是两次挥杆，按挥杆阶段对齐后合成，不是同一杆的测量结果。",
                                              "The two videos are two swings, matched phase by phase and combined; this is not a measurement of one swing.") }
+    public var replay3DLearned: String { t("拍到的两个方向照你的视频；拍不到的那个方向取自职业球手挥杆的平均动作，不是这一杆的测量结果。",
+                                           "The two filmed directions follow your video. The one the camera can't see is the average of professional swings, not a measurement of this swing.") }
+    public var replay3DLearnedNote: String { t("拖动可以转着看。拍不到的方向是从 93 位职业球手的 802 段挥杆学来的，所以会偏向职业动作。不显示角度数字。",
+                                               "Drag to turn the figure. The unseen direction was learned from 802 swings of 93 professional players, so it leans towards a professional's motion. No angles are shown.") }
+    public var replay3DFilmedAngle: String { t("回到拍摄角度", "Back to the filming angle") }
     public var replay3DFront: String { t("回到正面", "Front view") }
     public var replay3DUnavailable: String { t("这段视频没有可用的三维数据。", "No 3D data for this video.") }
     public var play: String { t("播放", "Play") }

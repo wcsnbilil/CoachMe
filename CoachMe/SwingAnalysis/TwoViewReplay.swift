@@ -39,6 +39,30 @@ enum TwoViewReplay {
         return fuse(faceOn: faceFilmed, downTheLine: lineFilmed)
     }
 
+    /// A figure that can be turned, from one video: `figures`, and where the filming camera stands around it.
+    struct Learned {
+        var figures: [TwoViewFigure]
+        var cameraYaw: Double
+    }
+
+    /// One video gives two directions; the third is filled in from professional swings (`SwingPrior`).
+    /// Needs all seven phases. nil when the swing cannot be used.
+    static func learned(_ filmed: Filmed, camera: CameraView, handedness: Handedness) -> Learned? {
+        let phases = SwingPhase.allCases.compactMap { filmed.keyframes.keyframe(for: $0)?.timestampSeconds }
+        guard phases.count == SwingPhase.allCases.count else { return nil }
+        let frames = WorldDisplaySmoother().smooth(PoseDisplaySmoother().smooth(filmed.frames))
+        let side: SwingPrior.Camera = camera == .faceOn ? .faceOn : .downTheLine
+        guard let figures = SwingPrior.figures(frames: frames, aspect: filmed.aspect, phaseSeconds: phases, camera: side,
+                                               leftHanded: handedness == .leftHanded), figures.count > 1 else { return nil }
+        return Learned(figures: figures, cameraYaw: SwingPrior.cameraYaw(frames: frames, aspect: filmed.aspect, camera: side))
+    }
+
+    static func learned(for swingID: UUID, library: SwingLibrary) async -> Learned? {
+        guard let swing = library.swings.first(where: { $0.id == swingID }),
+              let filmed = await filmed(swing, library: library) else { return nil }
+        return learned(filmed, camera: swing.cameraView, handedness: swing.handedness)
+    }
+
     /// Imports a face-on video, finds its swing and poses, and links it to the down-the-line swing.
     /// Nothing is kept when the two cannot be fused.
     static func addFaceOn(videoURL: URL, to swingID: UUID, library: SwingLibrary,

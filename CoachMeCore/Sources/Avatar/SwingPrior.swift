@@ -15,6 +15,19 @@ public enum SwingPrior {
         .rightEyeOuter: .nose, .mouthLeft: .nose, .mouthRight: .nose,
         .leftPinky: .leftWrist, .leftThumb: .leftWrist, .rightPinky: .rightWrist, .rightThumb: .rightWrist]
 
+    /// Where the filming camera stands around the figure, as a turn about the vertical from the face-on
+    /// position: 0 for a face-on video; a down-the-line camera stands on the side the toes point away from.
+    public static func cameraYaw(frames: [PoseFrame], aspect: Double, camera: Camera) -> Double {
+        guard camera == .downTheLine,
+              let seen = TwoViewFigure.Seen(TwoViewSwing(frames: frames, aspect: aspect, phaseSeconds: [])) else { return 0 }
+        var toes = 0.0
+        for right in seen.right {
+            toes += right[PoseJoint.leftFootIndex.rawValue] + right[PoseJoint.rightFootIndex.rawValue]
+            toes -= right[PoseJoint.leftHeel.rawValue] + right[PoseJoint.rightHeel.rawValue]
+        }
+        return toes >= 0 ? -Double.pi / 2 : Double.pi / 2
+    }
+
     /// The figure through the swing, from the first to the last phase: the two filmed directions exactly as
     /// filmed, the third from the table, scaled to this golfer and with limb lengths kept steady.
     /// `phaseSeconds` are the app's phases in swing order. nil when the video cannot be used.

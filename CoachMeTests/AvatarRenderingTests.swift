@@ -210,6 +210,72 @@ final class AvatarRenderingTests:XCTestCase {
         try XCTUnwrap(all.pngData()).write(to:URL(fileURLWithPath:dir).appendingPathComponent("avatar_turn.png"))
     }
 
+    /// One real down-the-line video, the unseen direction filled in from professional swings: the video frame, the
+    /// figure from the filming angle, then walked around. Uses SwingNet's phases when it finds all seven.
+    func testLearnedFigureFromOneRealVideo() async throws {
+        let url=try XCTUnwrap(Bundle(for:type(of:self)).url(forResource:"swing3s",withExtension:"mp4"))
+        let asset=AVURLAsset(url:url)
+        let analyzer=SwingAnalyzer(detector:MediaPipePoseDetector(),phaseDetector:SwingNetPhaseDetector())
+        let frames=try await analyzer.analyse(asset:asset,timeRange:nil) { _ in }
+        var keyframes=await analyzer.keyframes
+        let found=SwingPhase.allCases.filter { keyframes.keyframe(for:$0) != nil }
+        let size=try await BetaAnalysisRunner.presentedSize(asset)
+        if found.count < SwingPhase.allCases.count {
+            let start=try XCTUnwrap(frames.first).timestampSeconds,end=try XCTUnwrap(frames.last).timestampSeconds
+            keyframes=SwingPhase.allCases.enumerated().map {
+                Keyframe(phase:$1,timestampSeconds:start+(end-start)*Double($0)/Double(SwingPhase.allCases.count-1))
+            }
+        }
+        let filmed=await TwoViewReplay.Filmed(frames:frames,keyframes:keyframes,aspect:size.width/size.height)
+        let made=await TwoViewReplay.learned(filmed,camera:.downTheLine,handedness:.rightHanded)
+        let learned=try XCTUnwrap(made)
+        XCTAssertGreaterThan(learned.figures.count,10)
+        guard let dir=ProcessInfo.processInfo.environment["COACHME_SCREENSHOT_DIR"],!dir.isEmpty else { return }
+        let generator=AVAssetImageGenerator(asset:asset)
+        generator.appliesPreferredTrackTransform=true
+        generator.requestedTimeToleranceBefore = .zero; generator.requestedTimeToleranceAfter = .zero
+        var moments:[(TwoViewFigure,CGImage)]=[]
+        for fraction in [0.0,0.25,0.5,0.7,0.85,1.0] {
+            let figure=learned.figures[Int(Double(learned.figures.count-1)*fraction)]
+            moments.append((figure,try await generator.image(at:CMTime(seconds:figure.timestampSeconds,preferredTimescale:600)).image))
+        }
+        let name=found.count == SwingPhase.allCases.count ? "avatar_learned.png" : "avatar_learned_even_phases_\(found.count)_of_7_found.png"
+        try await MainActor.run {
+            let avatar=AvatarSceneCoordinator()
+            let renderer=SCNRenderer(device:MTLCreateSystemDefaultDevice(),options:nil)
+            renderer.scene=avatar.scene; renderer.pointOfView=avatar.camera
+            avatar.scene.background.contents=UIColor(hex:0x0E1311)
+            let tile=CGSize(width:300,height:380)
+            let yaws:[Double]=[learned.cameraYaw,learned.cameraYaw+.pi/4,0,.pi,learned.cameraYaw + .pi]
+            var rows:[UIImage]=[]
+            for (figure,video) in moments {
+                avatar.update(figure:figure,showBones:true)
+                var tiles:[UIImage]=[]
+                for yaw in yaws {
+                    avatar.camera.position=SCNVector3(Float(sin(yaw)*3.4),AvatarSceneCoordinator.eyeHeight,Float(cos(yaw)*3.4))
+                    avatar.camera.look(at:SCNVector3(0,AvatarSceneCoordinator.eyeHeight,0),up:SCNVector3(0,1,0),localFront:SCNVector3(0,0,-1))
+                    _=renderer.snapshot(atTime:0,with:tile,antialiasingMode:.multisampling4X)
+                    tiles.append(renderer.snapshot(atTime:0,with:tile,antialiasingMode:.multisampling4X))
+                }
+                avatar.camera.position=SCNVector3(0,4.4,0.001)
+                avatar.camera.look(at:SCNVector3(0,0,0),up:SCNVector3(0,0,-1),localFront:SCNVector3(0,0,-1))
+                _=renderer.snapshot(atTime:0,with:tile,antialiasingMode:.multisampling4X)
+                tiles.append(renderer.snapshot(atTime:0,with:tile,antialiasingMode:.multisampling4X))
+                let footage=UIImage(cgImage:video)
+                let shown=CGSize(width:(tile.height*footage.size.width/footage.size.height).rounded(),height:tile.height)
+                rows.append(UIGraphicsImageRenderer(size:CGSize(width:shown.width+tile.width*CGFloat(tiles.count),height:tile.height)).image { _ in
+                    footage.draw(in:CGRect(origin:.zero,size:shown))
+                    for (index,image) in tiles.enumerated() { image.draw(in:CGRect(x:shown.width+tile.width*CGFloat(index),y:0,width:tile.width,height:tile.height)) }
+                })
+            }
+            let width=rows.map(\.size.width).max() ?? 0
+            let all=UIGraphicsImageRenderer(size:CGSize(width:width,height:tile.height*CGFloat(rows.count))).image { _ in
+                for (index,row) in rows.enumerated() { row.draw(at:CGPoint(x:0,y:tile.height*CGFloat(index))) }
+            }
+            try XCTUnwrap(all.pngData()).write(to:URL(fileURLWithPath:dir).appendingPathComponent(name))
+        }
+    }
+
     private static func frame(yaw:Double) -> PoseFrame {
         var marks=Array(repeating:Landmark(0,0,0,visibility:0,presence:0),count:33)
         for (joint,p) in GolfAvatarPose.rest {

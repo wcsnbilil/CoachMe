@@ -83,7 +83,7 @@ final class AvatarRenderingTests:XCTestCase {
     }
 
     /// Real clip, real MediaPipe: the video frame beside the avatar at four moments, for review by eye.
-    @MainActor func testRealSwingSideBySide() async throws {
+    func testRealSwingSideBySide() async throws {
         guard let dir=ProcessInfo.processInfo.environment["COACHME_SCREENSHOT_DIR"],!dir.isEmpty else { throw XCTSkip("只在截图任务里跑") }
         let url=try XCTUnwrap(Bundle(for:type(of:self)).url(forResource:"swing3s",withExtension:"mp4"))
         let asset=AVURLAsset(url:url)
@@ -101,28 +101,34 @@ final class AvatarRenderingTests:XCTestCase {
         let display=WorldDisplaySmoother().smooth(PoseDisplaySmoother().smooth(PoseDisplayCompleter()
             .complete(PoseSequenceSmoother().smooth(frames)))).filter { $0.worldLandmarks != nil && $0.detectedPersonCount == 1 }
         XCTAssertGreaterThan(display.count,20)
-        let avatar=AvatarSceneCoordinator()
-        avatar.camera.position=SCNVector3(0,1.4,3.4)
-        avatar.camera.look(at:SCNVector3(0,0.92,0))
-        let renderer=SCNRenderer(device:MTLCreateSystemDefaultDevice(),options:nil)
-        renderer.scene=avatar.scene; renderer.pointOfView=avatar.camera
+        guard !display.isEmpty else { return }
         let generator=AVAssetImageGenerator(asset:asset)
         generator.appliesPreferredTrackTransform=true
         generator.requestedTimeToleranceBefore = .zero; generator.requestedTimeToleranceAfter = .zero
-        let size=CGSize(width:450,height:600)
-        for (index,fraction) in [0.0,0.4,0.55,0.95].enumerated() {
-            let frame=display[min(display.count-1,Int(Double(display.count-1)*fraction))]
-            avatar.update(frame:frame,showBones:true)
-            _=renderer.snapshot(atTime:0,with:size,antialiasingMode:.multisampling4X)
-            let figure=renderer.snapshot(atTime:0,with:size,antialiasingMode:.multisampling4X)
-            let video=try await generator.image(at:CMTime(seconds:frame.timestampSeconds,preferredTimescale:600)).image
-            let sheet=UIGraphicsImageRenderer(size:CGSize(width:size.width*2,height:size.height)).image { _ in
-                UIColor.black.setFill(); UIRectFill(CGRect(origin:.zero,size:CGSize(width:size.width*2,height:size.height)))
-                let w=CGFloat(video.width),h=CGFloat(video.height),scale=min(size.width/w,size.height/h)
-                UIImage(cgImage:video).draw(in:CGRect(x:(size.width-w*scale)/2,y:(size.height-h*scale)/2,width:w*scale,height:h*scale))
-                figure.draw(in:CGRect(x:size.width,y:0,width:size.width,height:size.height))
+        var moments:[(PoseFrame,CGImage)]=[]
+        for fraction in [0.0,0.4,0.55,0.95] {
+            let frame=display[Int(Double(display.count-1)*fraction)]
+            moments.append((frame,try await generator.image(at:CMTime(seconds:frame.timestampSeconds,preferredTimescale:600)).image))
+        }
+        try await MainActor.run {
+            let avatar=AvatarSceneCoordinator()
+            avatar.camera.position=SCNVector3(0,1.4,3.4)
+            avatar.camera.look(at:SCNVector3(0,0.92,0))
+            let renderer=SCNRenderer(device:MTLCreateSystemDefaultDevice(),options:nil)
+            renderer.scene=avatar.scene; renderer.pointOfView=avatar.camera
+            let size=CGSize(width:450,height:600)
+            for (index,(frame,video)) in moments.enumerated() {
+                avatar.update(frame:frame,showBones:true)
+                _=renderer.snapshot(atTime:0,with:size,antialiasingMode:.multisampling4X)
+                let figure=renderer.snapshot(atTime:0,with:size,antialiasingMode:.multisampling4X)
+                let sheet=UIGraphicsImageRenderer(size:CGSize(width:size.width*2,height:size.height)).image { _ in
+                    UIColor.black.setFill(); UIRectFill(CGRect(origin:.zero,size:CGSize(width:size.width*2,height:size.height)))
+                    let w=CGFloat(video.width),h=CGFloat(video.height),scale=min(size.width/w,size.height/h)
+                    UIImage(cgImage:video).draw(in:CGRect(x:(size.width-w*scale)/2,y:(size.height-h*scale)/2,width:w*scale,height:h*scale))
+                    figure.draw(in:CGRect(x:size.width,y:0,width:size.width,height:size.height))
+                }
+                try XCTUnwrap(sheet.pngData()).write(to:URL(fileURLWithPath:dir).appendingPathComponent("avatar_real_\(index+1).png"))
             }
-            try XCTUnwrap(sheet.pngData()).write(to:URL(fileURLWithPath:dir).appendingPathComponent("avatar_real_\(index+1).png"))
         }
     }
 

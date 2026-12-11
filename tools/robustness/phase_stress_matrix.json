@@ -115,24 +115,48 @@
   {
    "view": "other",
    "condition": "small"
+  },
+  {
+   "view": "down-the-line",
+   "condition": "small_motion2"
+  },
+  {
+   "view": "down-the-line",
+   "condition": "tiny_motion2"
+  },
+  {
+   "view": "down-the-line",
+   "condition": "portrait_motion2"
+  },
+  {
+   "view": "down-the-line",
+   "condition": "small_fps10_motion2"
+  },
+  {
+   "view": "other",
+   "condition": "small_motion2"
   }
  ],
  "run": [
   {
    "view": "down-the-line",
-   "condition": "small_motion"
+   "condition": "small_motion2"
   },
   {
    "view": "down-the-line",
-   "condition": "tiny_motion"
+   "condition": "tiny_motion2"
   },
   {
    "view": "down-the-line",
-   "condition": "portrait_motion"
+   "condition": "portrait_motion2"
   },
   {
    "view": "down-the-line",
-   "condition": "small_fps10_motion"
+   "condition": "small_fps10_motion2"
+  },
+  {
+   "view": "other",
+   "condition": "small_motion2"
   }
  ]
 }

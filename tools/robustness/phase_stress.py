@@ -124,7 +124,7 @@ def condition(name, frames, events):
             frames = place(frames, 0.5)
         elif p == "portrait":
             frames = place(frames, 1.0, PORTRAIT)
-        elif p in ("aspectcrop", "motion"):
+        elif p in ("aspectcrop", "motion", "motion2"):
             pass
         elif p == "fromtakeaway":
             frames, events = trim_start(frames, events, 1)
@@ -186,9 +186,11 @@ def pose(frames, model: Path, fps=30.0):
     return out
 
 
-def motion_box(frames, margin=0.25):
+def motion_box(frames, margin=0.25, spread=False):
     """Square box (x, y, w, h normalised) around where the picture changes most: the swinging golfer and
-    club on a tripod clip. None when nothing stands out (static clip, or the whole picture moves)."""
+    club on a tripod clip. None when nothing stands out (static clip, or the whole picture moves).
+    spread=False: the largest connected blob above mean + 3 sd. spread=True: every pixel above a quarter of
+    the peak, bounds at the 2nd / 98th percentile (arms and club often break into separate blobs)."""
     import cv2
     small = [cv2.cvtColor(cv2.resize(f, None, fx=0.25, fy=0.25, interpolation=cv2.INTER_AREA), cv2.COLOR_BGR2GRAY)
              .astype(np.float32) for f in frames]
@@ -196,14 +198,21 @@ def motion_box(frames, margin=0.25):
         return None
     acc = np.mean([np.abs(b - a) for a, b in zip(small, small[1:])], axis=0)
     acc = cv2.GaussianBlur(acc, (0, 0), 2)
-    thr = max(acc.mean() + 3 * acc.std(), 2.0)
-    mask = (acc > thr).astype(np.uint8)
-    n, labels, stats, _ = cv2.connectedComponentsWithStats(mask)
-    if n < 2:
-        return None
-    k = 1 + int(np.argmax(stats[1:, cv2.CC_STAT_AREA]))
-    x, y, w, h = stats[k, :4]
     H, W = acc.shape
+    if spread:
+        if acc.max() < 1.0:
+            return None
+        ys, xs = np.nonzero(acc > 0.25 * acc.max())
+        x, x1 = np.percentile(xs, [2, 98])
+        y, y1 = np.percentile(ys, [2, 98])
+        w, h = x1 - x + 1, y1 - y + 1
+    else:
+        thr = max(acc.mean() + 3 * acc.std(), 2.0)
+        n, _, stats, _ = cv2.connectedComponentsWithStats((acc > thr).astype(np.uint8))
+        if n < 2:
+            return None
+        k = 1 + int(np.argmax(stats[1:, cv2.CC_STAT_AREA]))
+        x, y, w, h = stats[k, :4]
     if w * h > 0.6 * W * H:
         return None
     side = max(w, h) * (1 + 2 * margin)
@@ -211,6 +220,11 @@ def motion_box(frames, margin=0.25):
     left, top = max(0.0, cx - side / 2), max(0.0, cy - side / 2)
     right, bottom = min(W, cx + side / 2), min(H, cy + side / 2)
     return left / W, top / H, (right - left) / W, (bottom - top) / H
+
+
+def to_frame(lms, crop):
+    """Landmarks normalised to a crop box -> normalised to the whole frame."""
+    return [[[crop[0] + p[0] * crop[2], crop[1] + p[1] * crop[3], *p[2:]] for p in f] for f in lms]
 
 
 def crop_frames(frames, crop):
@@ -223,10 +237,13 @@ def pose_rate(lms):
     return float(np.mean([len(f) == 33 for f in lms])) if lms else 0.0
 
 
-def app_marks(model, frames, pose_model: Path, aspect_crop=False, motion=False):
+def app_marks(model, frames, pose_model: Path, aspect_crop=False, motion=None):
     """The App's phases for one clip: whole frame, then the person-crop retry.
-    motion: retry on motion_box instead of the pose-based PersonCrop (candidate fix).
-    -> (marks, used_crop, share of frames with a pose — on the whole frame, or on the motion box — or None)."""
+    motion (candidate fixes, instead of the pose-based PersonCrop on the whole frame):
+      "motion"  SwingNet on motion_box.
+      "motion2" pose inside motion_box(spread) -> PersonCrop from those landmarks -> SwingNet on it;
+                SwingNet on the motion box itself when the pose there gives no PersonCrop.
+    -> (marks, used_crop, share of frames with a pose — on the whole frame, or inside the motion box — or None)."""
     from golfdb_eval import probabilities
     from person_crop import estimate
     marks = selector_marks(probabilities(model, to_input(frames)))
@@ -234,8 +251,13 @@ def app_marks(model, frames, pose_model: Path, aspect_crop=False, motion=False):
         return marks, False, None
     h, w = frames[0].shape[:2]
     if motion:
-        crop = motion_box(frames)
-        rate = None if crop is None else pose_rate(pose(crop_frames(frames, crop), pose_model))
+        crop = motion_box(frames, spread=motion == "motion2")
+        if crop is None:
+            return {}, False, None
+        lms = pose(crop_frames(frames, crop), pose_model)
+        rate = pose_rate(lms)
+        if motion == "motion2":
+            crop = estimate(to_frame(lms, crop), aspect=w / h) or crop
     else:
         lms = pose(frames, pose_model)
         rate = pose_rate(lms)
@@ -311,7 +333,8 @@ def main():
         for cid, slow, frames, events in clips:
             f, e, k = condition(name, frames, events)
             parts = name.split("_")
-            marks, used_crop, rate = app_marks(model, f, a.pose_model, "aspectcrop" in parts, "motion" in parts)
+            marks, used_crop, rate = app_marks(model, f, a.pose_model, "aspectcrop" in parts,
+                                               next((q for q in parts if q in ("motion", "motion2")), None))
             r = score(marks, e, k)
             r.update(id=cid, slow=slow, crop=used_crop, pose_rate=rate)
             rows.append(r)

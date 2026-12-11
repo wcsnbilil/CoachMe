@@ -5,7 +5,7 @@ from pathlib import Path
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from phase_stress import CANVAS, PAD_FRAMES, condition, motion_box, score  # noqa: E402
+from phase_stress import CANVAS, PAD_FRAMES, condition, motion_box, score, to_frame  # noqa: E402
 
 FRAMES = [np.full((160, 160, 3), i, np.uint8) for i in range(90)]
 EVENTS = np.array([10, 20, 30, 40, 45, 50, 60, 80])
@@ -45,6 +45,10 @@ def test_motion_box_finds_the_mover():
         frames.append(img)
     x, y, w, h = motion_box(frames)
     assert 0.35 < x < 0.5 and 0.3 < y < 0.45 and w < 0.25 and h < 0.45
+    x, y, w, h = motion_box(frames, spread=True)
+    assert 0.35 < x < 0.5 and 0.3 < y < 0.45 and w < 0.25 and h < 0.45
+    assert motion_box([np.full((720, 1280, 3), 90, np.uint8)] * 10, spread=True) is None
+    assert to_frame([[[0.5, 0.5, 1, 1]]], (0.2, 0.4, 0.1, 0.2)) == [[[0.25, 0.5, 1, 1]]]
     assert motion_box([np.full((720, 1280, 3), 90, np.uint8)] * 10) is None
 
 

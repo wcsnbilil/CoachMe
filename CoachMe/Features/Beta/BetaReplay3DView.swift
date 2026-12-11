@@ -1,4 +1,5 @@
 import SwiftUI
+import AVFoundation
 import Model
 import PoseDetection
 
@@ -16,10 +17,12 @@ struct BetaReplay3DView: View {
     @State private var index = 0
     @State private var playing = true
     @State private var loaded = false
+    @State private var aspect: Double?
 
     /// The scene the replay uses; the tests check it cannot be rotated.
-    static func scene(frame: PoseFrame?) -> AvatarSceneView {
-        AvatarSceneView(frame: frame, angle: 0, reset: 0, showBones: true, darkStage: true, orbit: false)
+    static func scene(frame: PoseFrame?, sequence: [PoseFrame] = [], aspect: Double? = nil) -> AvatarSceneView {
+        AvatarSceneView(frame: frame, angle: 0, reset: 0, showBones: true, darkStage: true, orbit: false,
+                        sequence: sequence, aspect: aspect)
     }
 
     var body: some View {
@@ -32,7 +35,7 @@ struct BetaReplay3DView: View {
                 }
                 Spacer()
             } else {
-                Self.scene(frame: frames[min(index, frames.count - 1)])
+                Self.scene(frame: frames[min(index, frames.count - 1)], sequence: frames, aspect: aspect)
                     .clipShape(RoundedRectangle(cornerRadius: 18))
                     .accessibilityLabel(s.replay3D)
                 Text(s.replay3DEstimate)
@@ -59,6 +62,7 @@ struct BetaReplay3DView: View {
         .navigationBarTitleDisplayMode(.inline)
         .task {
             load()
+            await loadAspect()
             try? BetaAnalysisRunner.recordStore.logReplayOpen(swingID: swingID)
         }
         .task(id: playing) { await play() }
@@ -68,10 +72,17 @@ struct BetaReplay3DView: View {
         defer { loaded = true }
         guard frames.isEmpty, let swing = library.swings.first(where: { $0.id == swingID }),
               let cache = library.analysis(for: swing) else { return }
-        let display = PoseDisplayCompleter(minVisibility: swing.qualityPolicy.minVisibility)
-            .complete(cache.smoothedFrames(), keyframes: swing.keyframes)
-        frames = WorldDisplaySmoother().smooth(PoseDisplaySmoother().smooth(display))
+        frames = WorldDisplaySmoother().smooth(PoseDisplaySmoother().smooth(cache.frames))
             .filter { $0.worldLandmarks != nil && $0.detectedPersonCount == 1 }
+    }
+
+    private func loadAspect() async {
+        guard let swing = library.swings.first(where: { $0.id == swingID }),
+              let track = try? await AVURLAsset(url: library.videoURL(for: swing)).loadTracks(withMediaType: .video).first,
+              let size = try? await track.load(.naturalSize),
+              let transform = try? await track.load(.preferredTransform) else { return }
+        let presented = size.applying(transform)
+        if presented.height != 0 { aspect = abs(Double(presented.width / presented.height)) }
     }
 
     /// Half speed, so the downswing can be followed by eye.

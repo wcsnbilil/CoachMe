@@ -384,8 +384,10 @@ struct StageVideo: View {
                 }
             } else {
                 // Original camera only: single-camera depth is not good enough to turn the body.
-                AvatarSceneView(frame: model.currentDisplayPoseFrame, angle: 0, reset: 0,
-                                showBones: model.showSkeleton, darkStage: true)
+                AvatarSceneView(frame: model.currentFigureFrame, angle: 0, reset: 0,
+                                showBones: model.showSkeleton, darkStage: true,
+                                sequence: model.figureFrames,
+                                aspect: model.videoSize.height > 0 ? model.videoSize.width / model.videoSize.height : nil)
                     .accessibilityLabel("三维人体估计，原机位回放")
             }
         }

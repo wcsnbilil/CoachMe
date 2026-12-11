@@ -107,37 +107,60 @@ final class AvatarRenderingTests:XCTestCase {
                                     worldLandmarks:r.worldLandmarks,detectedPersonCount:r.personCount))
         }
         reader.cancel()
-        let display=WorldDisplaySmoother().smooth(PoseDisplaySmoother().smooth(PoseDisplayCompleter()
-            .complete(PoseSequenceSmoother().smooth(frames)))).filter { $0.worldLandmarks != nil && $0.detectedPersonCount == 1 }
+        let display=WorldDisplaySmoother().smooth(PoseDisplaySmoother().smooth(frames))
+            .filter { $0.worldLandmarks != nil && $0.detectedPersonCount == 1 }
         XCTAssertGreaterThan(display.count,20)
         guard !display.isEmpty else { return }
         let generator=AVAssetImageGenerator(asset:asset)
         generator.appliesPreferredTrackTransform=true
         generator.requestedTimeToleranceBefore = .zero; generator.requestedTimeToleranceAfter = .zero
         var moments:[(PoseFrame,CGImage)]=[]
-        for fraction in [0.0,0.4,0.55,0.95] {
+        for fraction in [0.0,0.2,0.38,0.5,0.7,0.95] {
             let frame=display[Int(Double(display.count-1)*fraction)]
             moments.append((frame,try await generator.image(at:CMTime(seconds:frame.timestampSeconds,preferredTimescale:600)).image))
         }
+        let picture=CGSize(width:moments[0].1.width,height:moments[0].1.height)
+        let fit=try XCTUnwrap(GolfAvatarFit(frames:display,aspect:Double(picture.width/picture.height)))
+        for frame in display {
+            let pose=GolfAvatarPose(frame:frame,fit:fit)
+            for joint in [PoseJoint.leftWrist,.rightWrist,.leftElbow,.rightElbow,.leftKnee,.rightAnkle] {
+                let seen=try XCTUnwrap(frame.imageLandmark(joint)).position
+                let placed=try XCTUnwrap(pose.joints[joint])
+                let drawn=fit.image(of:placed)
+                XCTAssertEqual(drawn.x,seen.x,accuracy:1e-6); XCTAssertEqual(drawn.y,seen.y,accuracy:1e-6)
+            }
+        }
         try await MainActor.run {
             let avatar=AvatarSceneCoordinator()
-            avatar.camera.position=SCNVector3(0,1.4,3.4)
-            avatar.camera.look(at:SCNVector3(0,0.92,0))
-            avatar.scene.background.contents=UIColor(hex:0x0E1311)
+            avatar.use(fit)
             let renderer=SCNRenderer(device:MTLCreateSystemDefaultDevice(),options:nil)
             renderer.scene=avatar.scene; renderer.pointOfView=avatar.camera
-            let size=CGSize(width:450,height:600)
+            let panel=CGSize(width:640,height:(640*picture.height/picture.width).rounded())
+            let stage=CGSize(width:(panel.height*0.8).rounded(),height:panel.height)
+            let centre=fit.point(image:Vector3(0.5,0.5,0),depth:0)
             for (index,(frame,video)) in moments.enumerated() {
                 avatar.update(frame:frame,showBones:true)
-                _=renderer.snapshot(atTime:0,with:size,antialiasingMode:.multisampling4X)
-                let figure=renderer.snapshot(atTime:0,with:size,antialiasingMode:.multisampling4X)
-                let sheet=UIGraphicsImageRenderer(size:CGSize(width:size.width*2,height:size.height)).image { _ in
-                    UIColor.black.setFill(); UIRectFill(CGRect(origin:.zero,size:CGSize(width:size.width*2,height:size.height)))
-                    let w=CGFloat(video.width),h=CGFloat(video.height),scale=min(size.width/w,size.height/h)
-                    UIImage(cgImage:video).draw(in:CGRect(x:(size.width-w*scale)/2,y:(size.height-h*scale)/2,width:w*scale,height:h*scale))
-                    figure.draw(in:CGRect(x:size.width,y:0,width:size.width,height:size.height))
+                avatar.scene.background.contents=UIColor.black
+                avatar.camera.camera?.orthographicScale=0.5/fit.heightsPerMetre
+                avatar.camera.position=SCNVector3(Float(centre.x),Float(centre.y),5)
+                avatar.camera.look(at:SCNVector3(Float(centre.x),Float(centre.y),0))
+                _=renderer.snapshot(atTime:0,with:panel,antialiasingMode:.multisampling4X)
+                let matched=renderer.snapshot(atTime:0,with:panel,antialiasingMode:.multisampling4X)
+                avatar.scene.background.contents=UIColor(hex:0x0E1311)
+                avatar.camera.camera?.orthographicScale=1.18
+                avatar.camera.position=SCNVector3(0,AvatarSceneCoordinator.eyeHeight,3.4)
+                avatar.camera.look(at:SCNVector3(0,AvatarSceneCoordinator.eyeHeight,0))
+                _=renderer.snapshot(atTime:0,with:stage,antialiasingMode:.multisampling4X)
+                let alone=renderer.snapshot(atTime:0,with:stage,antialiasingMode:.multisampling4X)
+                let sheet=CGSize(width:panel.width*2+stage.width,height:panel.height)
+                let image=UIGraphicsImageRenderer(size:sheet).image { _ in
+                    let footage=UIImage(cgImage:video)
+                    footage.draw(in:CGRect(origin:.zero,size:panel))
+                    footage.draw(in:CGRect(x:panel.width,y:0,width:panel.width,height:panel.height))
+                    matched.draw(in:CGRect(x:panel.width,y:0,width:panel.width,height:panel.height),blendMode:.screen,alpha:0.85)
+                    alone.draw(in:CGRect(x:panel.width*2,y:0,width:stage.width,height:stage.height))
                 }
-                try XCTUnwrap(sheet.pngData()).write(to:URL(fileURLWithPath:dir).appendingPathComponent("avatar_real_\(index+1).png"))
+                try XCTUnwrap(image.pngData()).write(to:URL(fileURLWithPath:dir).appendingPathComponent("avatar_real_\(index+1).png"))
             }
         }
     }

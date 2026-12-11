@@ -47,6 +47,9 @@ struct AvatarSceneView: UIViewRepresentable {
     var darkStage = false
     /// Free rotation. Off for recorded swings: other views would show depth the single camera did not measure.
     var orbit = false
+    /// The whole swing and the picture's width / height: with both, every joint is drawn where the camera saw it.
+    var sequence: [PoseFrame] = []
+    var aspect: Double?
 
     func makeCoordinator() -> AvatarSceneCoordinator { AvatarSceneCoordinator() }
     func makeUIView(context:Context) -> SCNView {
@@ -67,11 +70,12 @@ struct AvatarSceneView: UIViewRepresentable {
         return view
     }
     func updateUIView(_ view:SCNView,context:Context) {
+        context.coordinator.align(to:sequence,aspect:aspect)
         context.coordinator.update(frame:frame,showBones:showBones)
         if context.coordinator.lastReset != reset {
             context.coordinator.lastReset=reset
-            context.coordinator.camera.position=SCNVector3(Float(sin(angle)*3.4),1.4,Float(cos(angle)*3.4))
-            context.coordinator.camera.look(at:SCNVector3(0,0.92,0))
+            context.coordinator.camera.position=SCNVector3(Float(sin(angle)*3.4),AvatarSceneCoordinator.eyeHeight,Float(cos(angle)*3.4))
+            context.coordinator.camera.look(at:SCNVector3(0,AvatarSceneCoordinator.eyeHeight,0))
             view.pointOfView=context.coordinator.camera
         }
     }
@@ -92,12 +96,17 @@ final class AvatarSceneCoordinator {
     private var initialized=false
     private var previousTimestamp:Double?
     private var hadFrame=false
+    private(set) var fit:GolfAvatarFit?
+    private var drawnFit:GolfAvatarFit?
+    private var aligned:(count:Int,first:Double?,last:Double?,aspect:Double?)=(0,nil,nil,nil)
+    /// Level with the golfer, like the filming camera: no downward tilt between the figure and the video.
+    static let eyeHeight:Float=1.0
 
     init() {
         scene.background.contents=UIColor.secondarySystemGroupedBackground
         camera.camera=SCNCamera()
         camera.camera?.usesOrthographicProjection=true
-        camera.camera?.orthographicScale=1.08
+        camera.camera?.orthographicScale=1.18
         camera.camera?.zNear=0.01; camera.camera?.zFar=30
         scene.rootNode.addChildNode(camera)
         scene.rootNode.addChildNode(rig)
@@ -234,18 +243,25 @@ final class AvatarSceneCoordinator {
         node.renderingOrder=10
         rig.addChildNode(node)
     }
+    func align(to sequence:[PoseFrame],aspect:Double?) {
+        let key=(count:sequence.count,first:sequence.first?.timestampSeconds,last:sequence.last?.timestampSeconds,aspect:aspect)
+        guard key != aligned else { return }
+        aligned=key
+        fit=aspect.flatMap { GolfAvatarFit(frames:sequence,aspect:$0) }
+    }
+    func use(_ fit:GolfAvatarFit?) { self.fit=fit }
     func update(frame:PoseFrame?,showBones:Bool) {
         internalRoot.isHidden = !showBones
         skin?.transparency = showBones ? 0.42 : 1
         standardClub.isHidden = frame != nil
-        guard !initialized || frame?.timestampSeconds != previousTimestamp || hadFrame != (frame != nil) else{return}
+        guard !initialized || frame?.timestampSeconds != previousTimestamp || hadFrame != (frame != nil) || drawnFit != fit else{return}
         initialized=true
-        previousTimestamp=frame?.timestampSeconds; hadFrame=frame != nil
-        let pose=GolfAvatarPose(frame:frame)
+        previousTimestamp=frame?.timestampSeconds; hadFrame=frame != nil; drawnFit=fit
+        let pose=GolfAvatarPose(frame:frame,fit:fit)
         SCNTransaction.begin(); SCNTransaction.animationDuration=0
         for (index,bone) in pose.bones.enumerated() {
-            boneNodes[index].simdTransform=Self.transform(bone)
-            innerBones[index].simdTransform=Self.transform(bone)
+            boneNodes[index].simdTransform=Self.posed(bone)
+            innerBones[index].simdTransform=Self.posed(bone)
         }
         SCNTransaction.commit()
     }
@@ -263,5 +279,11 @@ final class AvatarSceneCoordinator {
         }
         let q=simd_quatf(from:SIMD3<Float>(0,1,0),to:simd_normalize(end-start))
         var matrix=simd_float4x4(q); matrix.columns.3=SIMD4<Float>(start,1); return matrix
+    }
+    /// The bind transform stretched to the filmed golfer's own proportions.
+    static func posed(_ bone:GolfAvatarBone) -> simd_float4x4 {
+        var matrix=transform(bone)
+        matrix.columns.0 *= Float(bone.widthScale); matrix.columns.1 *= Float(bone.lengthScale)
+        return matrix
     }
 }

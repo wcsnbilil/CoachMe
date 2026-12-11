@@ -2,9 +2,13 @@
 
 from __future__ import annotations
 
+import sys
+from pathlib import Path
+
 import numpy as np
 
-import path_fault as pf
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import path_fault as pf  # noqa: E402
 
 
 def make_swing(loop: float = 0.0, frames: int = 60, lefty: bool = False, wrist_gap: float = 0.1,

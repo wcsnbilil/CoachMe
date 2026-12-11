@@ -21,12 +21,11 @@ from collections import Counter, defaultdict
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "faults"))
-from path_fault import DEFAULT_CALIBRATION  # noqa: E402
+from path_fault import DEFAULT_CALIBRATION, MAX_LINE_WIDTH  # noqa: E402
 
 REFUSED = "无法判断"
 GAP_REASON = "下杆有一段双手追踪丢失或乱跳"
 CAM_REASON = "机位偏离目标线（肩/髋线太宽）"
-MAX_LINE_WIDTH = 0.2
 BINS = [(0.0, 0.03), (0.03, 0.06), (0.06, 0.1), (0.1, 0.2), (0.2, 9.0)]
 GATE = 0.05
 

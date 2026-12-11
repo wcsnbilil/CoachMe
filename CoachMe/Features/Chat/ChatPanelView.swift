@@ -264,6 +264,7 @@ struct ChatPanelView: View {
         guard model.isConfigured else { showingSettings = true; return }
         guard !model.isSending else { return }
         let resolved = question == "解释这个角度" ? (initialQuestion ?? question) : question
+        if resolved == draft.trimmingCharacters(in: .whitespacesAndNewlines) { draft = "" }
         requestTask = Task { await model.send(resolved) }
     }
 }
@@ -480,9 +481,8 @@ final class ChatModel {
             references: [ChatReference(phase: phase, timestampSeconds: timestamp)],
             analysisVersion: swing.analysisVersion,
             producedWhileUnconfigured: !service.isConfigured)
-        if let retryID, let index = conversation.messages.firstIndex(where: { $0.id == retryID }) {
-            conversation.messages[index] = message
-        } else { conversation.append(message) }
+        if let retryID { conversation.messages.removeAll { $0.id == retryID } }
+        conversation.append(message)
         persist()
 
         var requestService = service

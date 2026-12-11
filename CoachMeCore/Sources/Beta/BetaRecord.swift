@@ -186,34 +186,50 @@ public struct BetaExport: Equatable, Sendable {
 /// JSON-file store for beta records.
 public final class BetaRecordStore: @unchecked Sendable {
     public let fileURL: URL
-    private let lock = NSLock()
+    private static let lock = NSLock()
 
     public init(directory: URL) {
         fileURL = directory.appendingPathComponent("beta_records.json")
     }
 
     public func load() -> [BetaRecord] {
-        lock.lock(); defer { lock.unlock() }
-        guard let data = try? Data(contentsOf: fileURL) else { return [] }
-        // Default date coding keeps sub-second precision, so order survives a reload.
-        let decoder = JSONDecoder()
-        return ((try? decoder.decode([BetaRecord].self, from: data)) ?? []).sorted { $0.createdAt > $1.createdAt }
+        Self.lock.lock(); defer { Self.lock.unlock() }
+        return ((try? read()) ?? []).sorted { $0.createdAt > $1.createdAt }
     }
 
     public func append(_ record: BetaRecord) throws {
-        var all = load()
-        all.append(record)
-        lock.lock(); defer { lock.unlock() }
-        try FileManager.default.createDirectory(at: fileURL.deletingLastPathComponent(), withIntermediateDirectories: true)
-        try JSONEncoder().encode(all).write(to: fileURL, options: .atomic)
+        try update { $0.append(record) }
     }
 
     /// Notes that the tester opened the 3D replay of the analysis made from this swing.
     public func logReplayOpen(swingID: UUID, at date: Date = Date()) throws {
-        var all = load()
-        guard let i = all.firstIndex(where: { $0.swingID == swingID }) else { return }
-        all[i].replayOpens = (all[i].replayOpens ?? []) + [date]
-        lock.lock(); defer { lock.unlock() }
+        try update { all in
+            guard let i = all.firstIndex(where: { $0.swingID == swingID }) else { return }
+            all[i].replayOpens = (all[i].replayOpens ?? []) + [date]
+        }
+    }
+
+    private func read() throws -> [BetaRecord] {
+        guard FileManager.default.fileExists(atPath: fileURL.path) else { return [] }
+        // Default date coding keeps sub-second precision, so order survives a reload.
+        return try JSONDecoder().decode([BetaRecord].self, from: Data(contentsOf: fileURL))
+    }
+
+    /// An unreadable file is moved aside, never overwritten.
+    private func update(_ change: (inout [BetaRecord]) -> Void) throws {
+        Self.lock.lock(); defer { Self.lock.unlock() }
+        let fm = FileManager.default
+        try fm.createDirectory(at: fileURL.deletingLastPathComponent(), withIntermediateDirectories: true)
+        var all: [BetaRecord]
+        do {
+            all = try read()
+        } catch {
+            let stamp = Int(Date().timeIntervalSince1970 * 1000)
+            try fm.moveItem(at: fileURL, to: fileURL.deletingLastPathComponent()
+                .appendingPathComponent("beta_records.unreadable-\(stamp).json"))
+            all = []
+        }
+        change(&all)
         try JSONEncoder().encode(all).write(to: fileURL, options: .atomic)
     }
 }

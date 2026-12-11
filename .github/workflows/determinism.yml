@@ -126,7 +126,9 @@ jobs:
         if: always()
         run: |
           pip3 install --quiet --break-system-packages numpy || pip3 install --quiet numpy
-          for p in 1 2 3; do python3 tools/e2e/determinism.py det/p$p | tee -a "$GITHUB_STEP_SUMMARY" || true; done
+          status=0
+          for p in 1 2 3; do python3 tools/e2e/determinism.py det/p$p | tee -a "$GITHUB_STEP_SUMMARY" || status=1; done
+          exit $status
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -150,4 +152,4 @@ jobs:
           pip install --quiet numpy
           python tools/e2e/determinism.py --across \
             m1不快检=det/det-m1/p1 m1先快检=det/det-m1/p2 m1再不快检=det/det-m1/p3 \
-            m2不快检=det/det-m2/p1 m2先快检=det/det-m2/p2 | tee -a "$GITHUB_STEP_SUMMARY"
+            m2不快检=det/det-m2/p1 m2先快检=det/det-m2/p2 m2再不快检=det/det-m2/p3 | tee -a "$GITHUB_STEP_SUMMARY"

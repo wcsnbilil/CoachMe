@@ -5,13 +5,12 @@ import Model
 import PoseDetection
 import Avatar
 
-/// The beta's 3D replay.
+/// The beta's 3D replay. No angle numbers anywhere.
 ///
-/// With only the down-the-line video the figure is shown from the camera that filmed it: single-camera
-/// MediaPipe depth is not reliable enough to turn the body (the same tour players measure ~40° of
-/// shoulder turn filmed face-on against ~90° filmed down the line). Once a face-on video of the same
-/// golfer is added, depth is measured by that second view and the figure can be turned freely.
-/// No angle numbers either way.
+/// One video gives two directions of the swing; the third is filled in from professional swings, so the
+/// figure can be turned and opens at the filming angle. When a face-on video of the same golfer has been
+/// added, the third direction is measured by that second camera instead. Without all seven phases the
+/// figure is shown only from the filming camera: MediaPipe's own depth is not good enough to turn it.
 @MainActor
 struct BetaReplay3DView: View {
     @Environment(SwingLibrary.self) private var library
@@ -28,6 +27,8 @@ struct BetaReplay3DView: View {
     @State private var progress = 0.0
     @State private var addFailed = false
     @State private var front = 0
+    @State private var measured = false
+    @State private var cameraYaw = 0.0
 
     /// The single-camera scene; the tests check it cannot be rotated.
     static func scene(frame: PoseFrame?, sequence: [PoseFrame] = [], aspect: Double? = nil) -> AvatarSceneView {
@@ -35,9 +36,9 @@ struct BetaReplay3DView: View {
                         sequence: sequence, aspect: aspect)
     }
 
-    /// The two-camera scene: measured in all three directions, so it may be turned.
-    static func turnable(figure: TwoViewFigure, front: Int = 0) -> AvatarSceneView {
-        AvatarSceneView(frame: nil, angle: 0, reset: front, showBones: true, darkStage: true, orbit: true, figure: figure)
+    /// A figure known in all three directions, so it may be turned. `yaw` is where the view starts and returns to.
+    static func turnable(figure: TwoViewFigure, front: Int = 0, yaw: Double = 0) -> AvatarSceneView {
+        AvatarSceneView(frame: nil, angle: yaw, reset: front, showBones: true, darkStage: true, orbit: true, figure: figure)
     }
 
     private var count: Int { figures.isEmpty ? frames.count : figures.count }
@@ -57,12 +58,12 @@ struct BetaReplay3DView: View {
                     if figures.isEmpty {
                         Self.scene(frame: frames[min(index, count - 1)], sequence: frames, aspect: aspect)
                     } else {
-                        Self.turnable(figure: figures[min(index, count - 1)], front: front)
+                        Self.turnable(figure: figures[min(index, count - 1)], front: front, yaw: cameraYaw)
                     }
                 }
                 .clipShape(RoundedRectangle(cornerRadius: 18))
                 .accessibilityLabel(figures.isEmpty ? s.replay3D : s.replay3DTurnable)
-                Text(figures.isEmpty ? s.replay3DEstimate : s.replay3DTwoSwings)
+                Text(figures.isEmpty ? s.replay3DEstimate : measured ? s.replay3DTwoSwings : s.replay3DLearned)
                     .font(.caption)
                     .foregroundStyle(CoachStyle.textSecondary)
                 HStack(spacing: 12) {
@@ -75,12 +76,12 @@ struct BetaReplay3DView: View {
                            in: 0...Double(max(count - 1, 1)))
                     if !figures.isEmpty {
                         Button { front += 1 } label: { Image(systemName: "scope") }
-                            .accessibilityLabel(s.replay3DFront)
+                            .accessibilityLabel(measured ? s.replay3DFront : s.replay3DFilmedAngle)
                     }
                 }
-                if figures.isEmpty { addFaceOn }
+                if !measured { addFaceOn }
             }
-            Label(figures.isEmpty ? s.replay3DNote : s.replay3DTurnNote, systemImage: "info.circle")
+            Label(figures.isEmpty ? s.replay3DNote : measured ? s.replay3DTurnNote : s.replay3DLearnedNote, systemImage: "info.circle")
                 .font(.footnote)
                 .foregroundStyle(CoachStyle.textSecondary)
                 .fixedSize(horizontal: false, vertical: true)
@@ -92,7 +93,12 @@ struct BetaReplay3DView: View {
         .task {
             load()
             await loadAspect()
-            if let fused = await TwoViewReplay.figures(for: swingID, library: library) { show(fused) }
+            if let fused = await TwoViewReplay.figures(for: swingID, library: library) {
+                show(fused, measured: true)
+            } else if let learned = await TwoViewReplay.learned(for: swingID, library: library) {
+                cameraYaw = learned.cameraYaw
+                show(learned.figures, measured: false)
+            }
             try? BetaAnalysisRunner.recordStore.logReplayOpen(swingID: swingID)
         }
         .task(id: playing) { await play() }
@@ -118,10 +124,13 @@ struct BetaReplay3DView: View {
         }
     }
 
-    private func show(_ fused: [TwoViewFigure]) {
-        guard fused.count > 1 else { return }
-        figures = fused
+    private func show(_ shown: [TwoViewFigure], measured: Bool) {
+        guard shown.count > 1 else { return }
+        figures = shown
+        self.measured = measured
+        if measured { cameraYaw = 0 }
         index = 0
+        front += 1
     }
 
     private func add(_ item: PhotosPickerItem) {
@@ -136,7 +145,7 @@ struct BetaReplay3DView: View {
                     progress = p
                 }
                 guard !Task.isCancelled else { return }
-                show(fused)
+                show(fused, measured: true)
             } catch is CancellationError {
             } catch AnalysisError.cancelled {
             } catch {

@@ -280,12 +280,15 @@ final class BetaModeTests: XCTestCase {
         for (z, e) in [(zh.replay3DTurnable, en.replay3DTurnable), (zh.replay3DAddFaceOn, en.replay3DAddFaceOn),
                        (zh.replay3DAddFaceOnHint, en.replay3DAddFaceOnHint), (zh.replay3DAdding, en.replay3DAdding),
                        (zh.replay3DAddFailed, en.replay3DAddFailed), (zh.replay3DTurnNote, en.replay3DTurnNote),
-                       (zh.replay3DTwoSwings, en.replay3DTwoSwings), (zh.replay3DFront, en.replay3DFront)] {
+                       (zh.replay3DTwoSwings, en.replay3DTwoSwings), (zh.replay3DFront, en.replay3DFront),
+                       (zh.replay3DLearned, en.replay3DLearned), (zh.replay3DLearnedNote, en.replay3DLearnedNote),
+                       (zh.replay3DFilmedAngle, en.replay3DFilmedAngle)] {
             XCTAssertNotEqual(z, e)
             XCTAssertNil(e.range(of: "\\p{Han}", options: .regularExpression), "英文界面不应出现中文：\(e)")
             XCTAssertFalse(z.contains("°"))
         }
         XCTAssertTrue(zh.replay3DTwoSwings.contains("两次挥杆"))
+        XCTAssertTrue(zh.replay3DLearned.contains("不是这一杆的测量结果"))
         XCTAssertEqual(zh.uncertainty, "参照职业球员的路径范围，对业余球手的准确度正在测试中。")
         XCTAssertEqual(zh.pendingCoach, "待教练确认")
         XCTAssertTrue(zh.verdictSummary(.overTheTop, leftHanded: false).contains("还取决于杆面"))

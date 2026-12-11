@@ -79,6 +79,15 @@ final class AvatarRenderingTests:XCTestCase {
             if let dir=ProcessInfo.processInfo.environment["COACHME_SCREENSHOT_DIR"],!dir.isEmpty {
                 try XCTUnwrap(image.pngData()).write(to:URL(fileURLWithPath:dir).appendingPathComponent(name+".png"))
             }
+            guard degrees == 0,let dir=ProcessInfo.processInfo.environment["COACHME_SCREENSHOT_DIR"],!dir.isEmpty else { continue }
+            avatar.scene.background.contents=UIColor(hex:0x0E1311)
+            for (suffix,bones) in [("avatar_4_dark_bones",true),("avatar_5_dark_solid",false)] {
+                avatar.update(frame:frame,showBones:bones)
+                _=renderer.snapshot(atTime:0,with:CGSize(width:600,height:800),antialiasingMode:.multisampling4X)
+                let dark=renderer.snapshot(atTime:0,with:CGSize(width:600,height:800),antialiasingMode:.multisampling4X)
+                try XCTUnwrap(dark.pngData()).write(to:URL(fileURLWithPath:dir).appendingPathComponent(suffix+".png"))
+            }
+            avatar.scene.background.contents=UIColor.secondarySystemGroupedBackground
         }
     }
 
@@ -114,6 +123,7 @@ final class AvatarRenderingTests:XCTestCase {
             let avatar=AvatarSceneCoordinator()
             avatar.camera.position=SCNVector3(0,1.4,3.4)
             avatar.camera.look(at:SCNVector3(0,0.92,0))
+            avatar.scene.background.contents=UIColor(hex:0x0E1311)
             let renderer=SCNRenderer(device:MTLCreateSystemDefaultDevice(),options:nil)
             renderer.scene=avatar.scene; renderer.pointOfView=avatar.camera
             let size=CGSize(width:450,height:600)

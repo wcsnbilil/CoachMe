@@ -1,4 +1,4 @@
-# main @ affcc10
+# main @ d3f1272
 
 ## 1_guide_en.png
 <img src="1_guide_en.png" width="300">
@@ -75,6 +75,12 @@
 ## avatar_3_from_behind.png
 <img src="avatar_3_from_behind.png" width="300">
 
+## avatar_4_dark_bones.png
+<img src="avatar_4_dark_bones.png" width="300">
+
+## avatar_5_dark_solid.png
+<img src="avatar_5_dark_solid.png" width="300">
+
 ## avatar_real_1.png
 <img src="avatar_real_1.png" width="300">
 
@@ -86,3 +92,9 @@
 
 ## avatar_real_4.png
 <img src="avatar_real_4.png" width="300">
+
+## avatar_real_5.png
+<img src="avatar_real_5.png" width="300">
+
+## avatar_real_6.png
+<img src="avatar_real_6.png" width="300">

@@ -170,6 +170,18 @@ public struct BetaStrings: Sendable {
                                         "A 3D estimate replayed from the filming angle. One phone can't measure depth well, so you can't turn the view and no angles are shown.") }
     public var replay3DEstimate: String { t("根据单机位画面估算的示意动作，不是测量结果。",
                                             "An illustration estimated from a single camera view, not a measurement.") }
+    public var replay3DTurnable: String { t("3D 回放（可旋转）", "3D replay (turnable)") }
+    public var replay3DAddFaceOn: String { t("加一段正面视频，小人就能转着看", "Add a face-on video to turn the figure") }
+    public var replay3DAddFaceOnHint: String { t("同一个人、同一支杆再拍一杆：手机正对胸口，和后方视频一样高、一样远，全身入镜。",
+                                                 "Film one more swing of the same golfer with the same club: phone facing the chest, same height and distance as the down-the-line video, whole body in frame.") }
+    public var replay3DAdding: String { t("正在处理正面视频…", "Processing the face-on video…") }
+    public var replay3DAddFailed: String { t("这段正面视频没能和后方视频对上。需要全身入镜，并且能认出完整的一杆。",
+                                             "This face-on video could not be matched to the down-the-line one. The whole body must be in frame and one full swing must be recognisable.") }
+    public var replay3DTurnNote: String { t("左右和高度来自正面视频，前后来自后方视频，拖动可以转着看。不显示角度数字。",
+                                            "Left/right and height come from the face-on video, depth from the down-the-line video. Drag to turn the figure. No angles are shown.") }
+    public var replay3DTwoSwings: String { t("两段视频是两次挥杆，按挥杆阶段对齐后合成，不是同一杆的测量结果。",
+                                             "The two videos are two swings, matched phase by phase and combined; this is not a measurement of one swing.") }
+    public var replay3DFront: String { t("回到正面", "Front view") }
     public var replay3DUnavailable: String { t("这段视频没有可用的三维数据。", "No 3D data for this video.") }
     public var play: String { t("播放", "Play") }
     public var pause: String { t("暂停", "Pause") }

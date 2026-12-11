@@ -99,6 +99,7 @@ App 有两个形态，由构建设置 `COACHME_BETA_MODE` 决定（现在默认�
 | **最近几杆** | 「最近几杆」 | 内测报告底部；有两杆以上给了结论时才出现 | `BetaReportView.swift`，数据来自 `CoachMeCore/Sources/Beta/RecentSwings.swift` |
 | **拒判页** | 「这段视频无法判断」 | 分析完成但无法判断时；或内测首页点一条拒判的记录 | `Features/Beta/BetaRefusalView.swift` |
 | **3D 回放** | 「原机位 3D 回放」 | 内测报告里的按钮 | `Features/Beta/BetaReplay3DView.swift` |
+| **可旋转的 3D 回放** | 「3D 回放（可旋转）」 | 3D 回放页里「加一段正面视频，小人就能转着看」；正面和后方两段视频按挥杆阶段对齐后合成 | `SwingAnalysis/TwoViewReplay.swift`、`Avatar/TwoViewFigure.swift` |
 | **内测设置** | 「设置」 | 内测首页右上角 | `Features/Beta/BetaSettingsView.swift` |
 
 内测报告里的结论有四种写法：「手部路径未见明显外下或内下」「外下式手部路径」「内下式手部路径」「无法判断」；把握不高时标题换成「手部路径接近外下边界」「手部路径接近内下边界」，或加「结果仅供参考」。完整版报告页的结论是「手部路径在职业范围内」「外下式手部路径」「内下式手部路径」「无法判断」。

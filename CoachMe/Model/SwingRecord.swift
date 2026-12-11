@@ -35,6 +35,9 @@ struct SwingRecord: Codable, Identifiable, Equatable {
     var algorithmVersion: String
     var qualityPolicy: QualityPolicy
 
+    /// A face-on swing of the same golfer added to this down-the-line swing, for the 3D replay that can be turned.
+    var faceOnSwingID: UUID?
+
     init(id: UUID = UUID(),
          title: String,
          createdAt: Date = Date(),

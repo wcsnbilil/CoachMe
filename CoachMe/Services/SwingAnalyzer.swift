@@ -331,13 +331,13 @@ struct MetricTimeline {
         // The address keyframe supplies the zero reference for every rotation.
         // Without it those metrics report `.addressReferenceMissing` rather than
         // guessing a reference pose.
-        let address: AddressReference? = {
+        let address: Result<AddressReference, MetricUnavailableReason>? = {
             guard let keyframe = record.addressKeyframe,
                   let frame = poseFrames.nearest(to: keyframe.timestampSeconds) else { return nil }
-            return AddressReference(frame: frame, space: .worldEstimate3D)
+            return calculator.addressReference(from: frame)
         }()
 
-        frames = poseFrames.map { calculator.metrics(for: $0, address: address) }
+        frames = poseFrames.map { calculator.metrics(for: $0, addressReference: address) }
     }
 
     func metrics(at seconds: Double) -> FrameMetrics? {

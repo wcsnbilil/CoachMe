@@ -1,4 +1,4 @@
-# main @ 02550f5
+# main @ b5421e9
 
 ## 1_guide_en.png
 <img src="1_guide_en.png" width="300">
@@ -98,3 +98,6 @@
 
 ## avatar_real_6.png
 <img src="avatar_real_6.png" width="300">
+
+## avatar_turn.png
+<img src="avatar_turn.png" width="300">

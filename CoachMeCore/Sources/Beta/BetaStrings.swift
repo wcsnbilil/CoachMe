@@ -64,6 +64,12 @@ public struct BetaStrings: Sendable {
     public var cancel: String { t("取消", "Cancel") }
     public var analysisFailed: String { t("分析失败", "Analysis failed") }
     public var tryAgain: String { t("换一段视频", "Try another video") }
+    public var analysisNoFrames: String { t("这段视频没有解出可用的画面，请换一段试试。",
+                                            "No usable frames could be decoded from this video. Please try another one.") }
+    public var analysisUnsupportedCodec: String { t("本机无法解码这段视频的编码。请用 H.264（AVC）或 HEVC 重新导出后再导入。",
+                                                    "This phone can't decode this video's format. Re-export it as H.264 (AVC) or HEVC and import it again.") }
+    public var analysisFailedDetail: String { t("这段视频没能分析完，请换一段试试。",
+                                                "This video couldn't be analysed. Please try another one.") }
 
     // MARK: Report
     public var reportTitle: String { t("下杆手部路径", "Downswing hand path") }

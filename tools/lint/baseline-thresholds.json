@@ -1095,12 +1095,12 @@
   }
  },
  {
-  "text": "        let widest = [shoulderWidth, hipWidth].filter(\\.isFinite).max().map { ($0 * 1000).rounded(.toNearestOrEven) / 1000 } ?? .nan",
+  "text": "        widths.filter(\\.isFinite).max().map { ($0 * 1000).rounded(.toNearestOrEven) / 1000 } ?? .nan",
   "violation": {
    "location": {
-    "character": 85,
+    "character": 53,
     "file": "CoachMeCore/Sources/Diagnosis/Faults/SwingPathAnalyzer.swift",
-    "line": 295
+    "line": 378
    },
    "reason": "Magic numbers should be replaced by named constants",
    "ruleDescription": "Magic numbers should be replaced by named constants",
@@ -1110,12 +1110,12 @@
   }
  },
  {
-  "text": "        let widest = [shoulderWidth, hipWidth].filter(\\.isFinite).max().map { ($0 * 1000).rounded(.toNearestOrEven) / 1000 } ?? .nan",
+  "text": "        widths.filter(\\.isFinite).max().map { ($0 * 1000).rounded(.toNearestOrEven) / 1000 } ?? .nan",
   "violation": {
    "location": {
-    "character": 119,
+    "character": 87,
     "file": "CoachMeCore/Sources/Diagnosis/Faults/SwingPathAnalyzer.swift",
-    "line": 295
+    "line": 378
    },
    "reason": "Magic numbers should be replaced by named constants",
    "ruleDescription": "Magic numbers should be replaced by named constants",

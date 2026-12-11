@@ -14,6 +14,7 @@ import AICoach
 final class WorkbenchModel {
     private(set) var swing: SwingRecord
     let cache: AnalysisCache?
+    var isSlowMotion: Bool { cache?.smoothing == SmoothingParameters.slowMotion }
     private(set) var timeline: MetricTimeline?
     /// Smoothed once at load. Everything on screen — skeleton, readouts, chart —
     /// reads from this, so they can never disagree about what a frame contained.
@@ -84,6 +85,7 @@ final class WorkbenchModel {
         defer { findingPhases = false }
         do {
             let marks = try await SwingReview.detectPhases(for: swing, videoURL: library.videoURL(for: swing), poseFrames: poseFrames, usePersonCrop: usePersonCrop)
+            try Task.checkCancellation()
             // Do not overwrite marks added while the background analysis ran.
             guard swing.keyframes.isEmpty else { return }
             if marks.isEmpty {

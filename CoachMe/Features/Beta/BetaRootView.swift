@@ -253,16 +253,29 @@ struct BetaAnalysingView: View {
                 guard let movie = try await item.loadTransferable(type: VideoFile.self) else {
                     throw AnalysisError.noFramesProduced
                 }
+                defer { try? FileManager.default.removeItem(at: movie.url) }
                 let record = try await BetaAnalysisRunner.analyse(videoURL: movie.url, library: library) { p in
                     progress = p
                 }
-                try? FileManager.default.removeItem(at: movie.url)
+                guard !Task.isCancelled else { return }
                 onDone(record)
             } catch is CancellationError {
             } catch AnalysisError.cancelled {
             } catch {
-                self.error = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
+                self.error = describe(error)
             }
+        }
+    }
+
+    /// The detailed error texts are Chinese only; English gets the closest beta string.
+    private func describe(_ error: Error) -> String {
+        guard s.language == .en else {
+            return (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
+        }
+        switch error {
+        case AnalysisError.noFramesProduced: return s.analysisNoFrames
+        case AnalysisError.video(.unsupportedCodec), VideoReaderError.unsupportedCodec: return s.analysisUnsupportedCodec
+        default: return s.analysisFailedDetail
         }
     }
 }

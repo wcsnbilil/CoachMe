@@ -34,6 +34,7 @@ public enum MetricUnavailableReason: String, Sendable, Codable, Equatable, Error
     case degenerateGeometry       // coincident points; angle undefined
     case worldLandmarksMissing    // 3D estimate required but not produced
     case addressReferenceMissing  // rotation needs an address keyframe
+    case addressReferenceUnreliable  // the address frame fails the same gates as any measurement
     case multiplePeople           // more than one subject detected
     case noPersonDetected
     case notApplicableToView      // camera view outside the metric's stated conditions
@@ -45,6 +46,7 @@ public enum MetricUnavailableReason: String, Sendable, Codable, Equatable, Error
         case .degenerateGeometry:     return "关键点重合，角度无定义"
         case .worldLandmarksMissing:  return "缺少三维估计数据"
         case .addressReferenceMissing: return "尚未标记准备姿势关键帧"
+        case .addressReferenceUnreliable: return "准备姿势关键帧上的肩髋关键点不可靠"
         case .multiplePeople:         return "画面中有多人"
         case .noPersonDetected:       return "未检测到人物"
         case .notApplicableToView:    return "当前拍摄视角不适用"

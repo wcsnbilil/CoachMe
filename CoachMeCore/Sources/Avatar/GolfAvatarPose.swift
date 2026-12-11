@@ -14,12 +14,12 @@ public struct GolfAvatarPose: Sendable {
         (.rightHip,.rightKnee,0.43),(.rightKnee,.rightAnkle,0.43)]
 
     public static let rest: [PoseJoint: Vector3] = [
-        .leftHip:Vector3(-0.15,0.96,0),.rightHip:Vector3(0.15,0.96,0),
-        .leftShoulder:Vector3(-0.22,1.43,0.16),.rightShoulder:Vector3(0.22,1.43,0.16),
-        .leftElbow:Vector3(-0.15,1.15,0.25),.rightElbow:Vector3(0.16,1.15,0.26),
-        .leftWrist:Vector3(-0.025,0.93,0.34),.rightWrist:Vector3(0.025,0.93,0.36),
-        .leftKnee:Vector3(-0.20,0.54,0.09),.rightKnee:Vector3(0.20,0.54,0.09),
-        .leftAnkle:Vector3(-0.23,0.11,0),.rightAnkle:Vector3(0.23,0.11,0),
+        .leftHip:Vector3(0.15,0.96,0),.rightHip:Vector3(-0.15,0.96,0),
+        .leftShoulder:Vector3(0.22,1.43,0.16),.rightShoulder:Vector3(-0.22,1.43,0.16),
+        .leftElbow:Vector3(0.15,1.15,0.25),.rightElbow:Vector3(-0.16,1.15,0.26),
+        .leftWrist:Vector3(0.025,0.93,0.34),.rightWrist:Vector3(-0.025,0.93,0.36),
+        .leftKnee:Vector3(0.20,0.54,0.09),.rightKnee:Vector3(-0.20,0.54,0.09),
+        .leftAnkle:Vector3(0.23,0.11,0),.rightAnkle:Vector3(-0.23,0.11,0),
         .nose:Vector3(0,1.66,0.22)]
 
     private init(joints:[PoseJoint:Vector3]) {
@@ -29,7 +29,7 @@ public struct GolfAvatarPose: Sendable {
     public static var bindPose: GolfAvatarPose {
         var p=GolfAvatarPose(frame:nil).joints
         for side in [BodySide.left,.right] {
-            let sign:Double=side == .left ? -1 : 1
+            let sign:Double=side == .left ? 1 : -1
             p[.elbow(side)]=p[.shoulder(side)]!+Vector3(sign*0.24,-0.18,0)
             p[.wrist(side)]=p[.elbow(side)]!+Vector3(sign*0.208,-0.156,0)
         }
@@ -66,9 +66,10 @@ public struct GolfAvatarPose: Sendable {
             let orthogonal = (v-axis*dot).normalized() ?? axis.cross(Vector3(1,0,0)).normalized() ?? Vector3(0,0,1)
             return axis*cos(limit)+orthogonal*sin(limit)
         }
-        var hipAxis = direction(.leftHip,.rightHip) ?? Vector3(1,0,0)
-        hipAxis = Vector3(hipAxis.x,0,hipAxis.z).normalized() ?? Vector3(1,0,0)
-        var torsoUp = (Vector3(0,0.47,0.16)).normalized()!
+        var hipAxis = direction(.leftHip,.rightHip) ?? Vector3(-1,0,0)
+        hipAxis = Vector3(hipAxis.x,0,hipAxis.z).normalized() ?? Vector3(-1,0,0)
+        let restTorsoUp = Vector3(0,0.47,0.16).normalized()!
+        var torsoUp = restTorsoUp
         if let ls=raw[.leftShoulder],let rs=raw[.rightShoulder],let lh=raw[.leftHip],let rh=raw[.rightHip] {
             torsoUp = ((ls+rs-lh-rh)/2).normalized() ?? torsoUp
             torsoUp = cone(torsoUp,around:upWorld,limit:70 * .pi/180)
@@ -83,14 +84,17 @@ public struct GolfAvatarPose: Sendable {
             .leftHip:center-hipAxis*0.15,.rightHip:center+hipAxis*0.15,
             .leftShoulder:shoulderCenter-shoulderAxis*0.22,.rightShoulder:shoulderCenter+shoulderAxis*0.22]
         // Sequential directions keep lengths fixed; low visibility uses the template in the current torso orientation.
-        func fallback(_ a: PoseJoint,_ b: PoseJoint, axis: Vector3, up: Vector3) -> Vector3 {
+        func fallback(_ a: PoseJoint,_ b: PoseJoint, axis: Vector3, up: Vector3, restUp: Vector3) -> Vector3 {
             let rest = (Self.rest[b]!-Self.rest[a]!).normalized()!
-            let forward = axis.cross(up).normalized() ?? Vector3(0,0,1)
-            return (axis*rest.x+up*rest.y+forward*rest.z).normalized()!
+            let restAxis = Vector3(-1,0,0)
+            let restForward = restUp.cross(restAxis)
+            let forward = up.cross(axis).normalized() ?? Vector3(0,0,1)
+            return (axis*rest.dot(restAxis)+up*rest.dot(restUp)+forward*rest.dot(restForward)).normalized()!
         }
         for (a,b,length) in Self.segments {
             let arm = [PoseJoint.leftShoulder,.leftElbow,.rightShoulder,.rightElbow].contains(a)
-            var d = direction(a,b) ?? fallback(a,b,axis:arm ? shoulderAxis : hipAxis,up:arm ? torsoUp : upWorld)
+            var d = direction(a,b) ?? fallback(a,b,axis:arm ? shoulderAxis : hipAxis,up:arm ? torsoUp : upWorld,
+                                             restUp:arm ? restTorsoUp : upWorld)
             if a == .leftElbow || a == .rightElbow || a == .leftKnee || a == .rightKnee {
                 let parent: PoseJoint = a == .leftElbow ? .leftShoulder : a == .rightElbow ? .rightShoulder : a == .leftKnee ? .leftHip : .rightHip
                 let upper = (points[a]!-points[parent]!).normalized()!
@@ -99,7 +103,7 @@ public struct GolfAvatarPose: Sendable {
             points[b] = points[a]!+d*length
         }
         // A stable template head follows the chest; a face landmark does not scale the skull.
-        let forward = shoulderAxis.cross(torsoUp).normalized() ?? Vector3(0,0,1)
+        let forward = torsoUp.cross(shoulderAxis).normalized() ?? Vector3(0,0,1)
         points[.nose] = shoulderCenter+torsoUp*0.22+forward*0.04
         let floor = min(points[.leftAnkle]!.y,points[.rightAnkle]!.y)-0.10
         for key in Array(points.keys) { points[key]!.y -= floor }
@@ -124,7 +128,7 @@ public extension GolfAvatarPose {
         let shoulders = (p[.leftShoulder]!+p[.rightShoulder]!)/2
         let up = (shoulders-hips).normalized()!
         let across = (p[.rightShoulder]!-p[.leftShoulder]!).normalized()!
-        let forward = across.cross(up).normalized()!
+        let forward = up.cross(across).normalized()!
         var result = [GolfAvatarBone("pelvis",hips-up*0.08,hips+up*0.15,across:(p[.rightHip]!-p[.leftHip]!).normalized()),
                       GolfAvatarBone("spine",hips,shoulders,across:across),
                       GolfAvatarBone("head",shoulders+up*0.07,p[.nose]!+up*0.11,across:across)]

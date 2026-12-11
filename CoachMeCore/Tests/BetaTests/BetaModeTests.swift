@@ -142,6 +142,24 @@ final class BetaModeTests: XCTestCase {
         XCTAssertNoThrow(try JSONDecoder().decode([BetaRecord].self, from: Data(old.utf8)))
     }
 
+    func testUnreadableRecordFileIsMovedAsideNotOverwritten() throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let store = BetaRecordStore(directory: dir)
+        let unreadable = Data(#"[{"verdict":"fromAFutureBuild"}]"#.utf8)
+        try unreadable.write(to: store.fileURL)
+        XCTAssertEqual(store.load(), [])
+        XCTAssertEqual(try Data(contentsOf: store.fileURL), unreadable)
+        try store.append(BetaRecord(appVersion: "0.1.0", build: "1", verdict: .overTheTop, refusal: nil,
+                                    offset: 0.3, swingID: nil, evidence: nil))
+        XCTAssertEqual(store.load().count, 1)
+        let kept = try FileManager.default.contentsOfDirectory(atPath: dir.path)
+            .filter { $0.hasPrefix("beta_records.unreadable-") }
+        XCTAssertEqual(kept.count, 1)
+        XCTAssertEqual(try Data(contentsOf: dir.appendingPathComponent(kept[0])), unreadable)
+    }
+
     func testRecordStoreRoundTrip() throws {
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: dir) }
@@ -249,6 +267,11 @@ final class BetaModeTests: XCTestCase {
         XCTAssertEqual(zh.guideItems.count, 5)
         XCTAssertEqual(en.guideItems.count, 5)
         XCTAssertNotEqual(zh.uncertainty, en.uncertainty)
+        for (z, e) in [(zh.analysisNoFrames, en.analysisNoFrames), (zh.analysisUnsupportedCodec, en.analysisUnsupportedCodec),
+                       (zh.analysisFailedDetail, en.analysisFailedDetail)] {
+            XCTAssertNotEqual(z, e)
+            XCTAssertNil(e.range(of: "\\p{Han}", options: .regularExpression), "英文界面不应出现中文：\(e)")
+        }
         for s in [zh, en] {
             XCTAssertFalse(s.replay3D.isEmpty)
             XCTAssertFalse(s.replay3DNote.contains("°"))

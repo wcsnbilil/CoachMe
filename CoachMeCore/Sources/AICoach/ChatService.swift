@@ -8,6 +8,8 @@ public enum ChatServiceError: Error, Sendable, Equatable {
     case timedOut
     case contextTooLarge(tokenEstimate: Int, limit: Int)
     case transport(String)
+    /// Configuration, content or offline mode: shown as is, without the network prefix.
+    case invalidRequest(String)
     case server(status: Int, message: String)
 
     public var messageZH: String {
@@ -17,6 +19,7 @@ public enum ChatServiceError: Error, Sendable, Equatable {
         case .timedOut:             return "请求超时，请重试。"
         case .contextTooLarge:      return "本次分析数据过长，无法一次性发送。"
         case .transport(let detail): return "网络错误：\(detail)"
+        case .invalidRequest(let detail): return detail
         case .server(_, let message): return "服务返回错误：\(message)"
         }
     }

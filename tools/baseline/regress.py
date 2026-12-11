@@ -10,7 +10,6 @@ swing that get the same verdict.
 """
 import argparse
 import json
-import subprocess
 import sys
 from collections import Counter
 from pathlib import Path
@@ -21,8 +20,9 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "tools" / "faults"))
 sys.path.insert(0, str(ROOT / "tools" / "baseline"))
 import path_fault  # noqa: E402
-from compare import pair_agreement  # noqa: E402
+from compare import pair_agreement, swing_pairs  # noqa: E402
 from uncertainty import describe_interval, describe_paired  # noqa: E402
+from snapshot import expected_at  # noqa: E402
 
 DATA = ROOT / "baseline" / "golfdb400"
 EXPECTED = DATA / "expected.json"
@@ -77,13 +77,10 @@ def run():
 def units(clips):
     """1 for each real-time / slow-motion pair with the same verdict, 0 otherwise, keyed by (youtube_id, player)."""
     manifest = json.loads((DATA / "swings.json").read_text(encoding="utf-8"))
-    groups = {}
-    for swing in manifest["swings"]:
-        clip = clips.get(swing["name"])
-        if clip is not None:
-            groups.setdefault((swing["youtube_id"], swing["player"]), {})[swing["slow"]] = clip
-    return {key: float(g[0]["verdict"] == g[1]["verdict"]) for key, g in groups.items()
-            if 0 in g and 1 in g and g[0]["offset"] is not None and g[1]["offset"] is not None}
+    rows = [{**clips[s["name"]], "name": s["name"], "slow": s["slow"], "youtube_id": s["youtube_id"],
+             "player": s["player"]} for s in manifest["swings"] if s["name"] in clips]
+    return {(r0["youtube_id"], r0["player"]): float(r0["verdict"] == r1["verdict"]) for r0, r1 in swing_pairs(rows)
+            if r0["offset"] is not None and r1["offset"] is not None}
 
 
 def write(result):
@@ -108,19 +105,20 @@ def compare(result):
 
 
 def against(ref):
-    shown = subprocess.run(["git", "show", f"{ref}:{EXPECTED.relative_to(ROOT)}"], capture_output=True, text=True, cwd=ROOT)
-    if shown.returncode != 0:
+    old = expected_at(ref, EXPECTED.relative_to(ROOT), ROOT)
+    if old is None:
         print(f"{ref} 上还没有 expected.json")
         return 0
-    old = json.loads(shown.stdout)
     new = json.loads(EXPECTED.read_text(encoding="utf-8"))
-    before, now = old["metrics"], new["metrics"]
+    old_units, new_units = units(old["clips"]), units(new["clips"])
+    before = {"pairAgreement": round(float(np.mean(list(old_units.values()))), 4)}
+    now = {"pairAgreement": round(float(np.mean(list(new_units.values()))), 4)}
     failed = 0
     for key in GATED:
         print(f"{key}: {before[key]} -> {now[key]}")
         if now[key] < before[key]:
             failed = 1
-    print(f"pairAgreement {describe_paired(units(old['clips']), units(new['clips']), '一对')}")
+    print(f"pairAgreement {describe_paired(old_units, new_units, '一对')}")
     if failed:
         print("基准指标下降了。这个 PR 不能合并：找出是哪些杆变差了并修掉，不要更新快照来通过检查。")
     return failed

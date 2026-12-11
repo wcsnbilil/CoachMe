@@ -1,0 +1,73 @@
+import Foundation
+import Model
+
+/// One video gives two directions of the swing. The third comes from professional swings: for players
+/// filmed both face-on and down the line (GolfDB), where each joint is, at each moment of the swing, in
+/// the direction the one camera cannot see. Mirrors `tools/avatar/prior.py`.
+public enum SwingPrior {
+    public enum Camera: Sendable { case downTheLine, faceOn }
+
+    static let lowest = 0.75
+    static let highest = 1.33
+    /// Joints the table does not carry stand with the joint they hang on.
+    static let stands: [PoseJoint: PoseJoint] = [
+        .leftEyeInner: .nose, .leftEye: .nose, .leftEyeOuter: .nose, .rightEyeInner: .nose, .rightEye: .nose,
+        .rightEyeOuter: .nose, .mouthLeft: .nose, .mouthRight: .nose,
+        .leftPinky: .leftWrist, .leftThumb: .leftWrist, .rightPinky: .rightWrist, .rightThumb: .rightWrist]
+
+    /// The figure through the swing, from the first to the last phase: the two filmed directions exactly as
+    /// filmed, the third from the table, scaled to this golfer and with limb lengths kept steady.
+    /// `phaseSeconds` are the app's phases in swing order. nil when the video cannot be used.
+    public static func figures(frames: [PoseFrame], aspect: Double, phaseSeconds: [Double], camera: Camera,
+                               leftHanded: Bool = false) -> [TwoViewFigure]? {
+        guard phaseSeconds.count == SwingPriorTable.phases, TwoViewFigure.increasing(phaseSeconds),
+              let seen = TwoViewFigure.Seen(TwoViewSwing(frames: frames, aspect: aspect, phaseSeconds: phaseSeconds)) else { return nil }
+        let kept = seen.times.indices.filter { seen.times[$0] >= phaseSeconds[0] && seen.times[$0] <= phaseSeconds[phaseSeconds.count - 1] }
+        guard kept.count >= 2 else { return nil }
+        func index(_ joint: PoseJoint) -> Int { joint.rawValue }
+        let heights: [Double] = kept.map { f in
+            let up = seen.up[f]
+            return (up[index(.leftShoulder)] + up[index(.rightShoulder)]) / 2 - (up[index(.leftAnkle)] + up[index(.rightAnkle)]) / 2
+        }
+        let height = TwoViewFigure.median(heights)
+        var toes = 0.0
+        for f in kept {
+            let right = seen.right[f]
+            toes += right[index(.leftFootIndex)] + right[index(.rightFootIndex)]
+            toes -= right[index(.leftHeel)] + right[index(.rightHeel)]
+        }
+        let sign: Double = toes >= 0 ? 1 : -1
+
+        let table = camera == .downTheLine ? SwingPriorTable.line : SwingPriorTable.face
+        let moments: [Double] = table.indices.map { Double($0) }
+        let phaseMoments: [Double] = phaseSeconds.indices.map { Double($0 * SwingPriorTable.perSegment) }
+        var column: [Int: Int] = [:]
+        for (k, joint) in SwingPriorTable.joints.enumerated() { column[joint] = k }
+        var sources: [Int] = []
+        for joint in PoseJoint.allCases {
+            var source = (stands[joint] ?? joint).rawValue
+            if leftHanded, source >= PoseJoint.leftEar.rawValue { source += source % 2 == 1 ? 1 : -1 }
+            guard let k = column[source] else { return nil }
+            sources.append(k)
+        }
+
+        var joints: [[Vector3]] = []
+        for f in kept {
+            let at = TwoViewFigure.interpolate(seen.times[f], phaseSeconds, phaseMoments)
+            let learned = TwoViewFigure.sample(table, moments, at: [at])[0]
+            var figure: [Vector3] = []
+            for j in sources.indices {
+                let missing = learned[sources[j]] * height
+                switch camera {
+                case .downTheLine:
+                    figure.append(Vector3(leftHanded ? -missing : missing, seen.up[f][j], sign * seen.right[f][j]))
+                case .faceOn:
+                    figure.append(Vector3(seen.right[f][j], seen.up[f][j], missing))
+                }
+            }
+            joints.append(figure)
+        }
+        joints = TwoViewFigure.steadied(joints, along: camera == .downTheLine ? \.x : \.z, lowest: lowest, highest: highest)
+        return kept.indices.map { TwoViewFigure(timestampSeconds: seen.times[kept[$0]], joints: joints[$0]) }
+    }
+}

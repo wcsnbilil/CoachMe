@@ -89,7 +89,8 @@ public struct TwoViewFigure: Sendable, Equatable {
     /// disagree with its picture from the front; its depth is rescaled (never past half or double, never
     /// changing sign) towards the length the bone has over the whole swing, by a factor that changes gently
     /// from frame to frame. x and y stay as filmed.
-    static func steadied(_ frames: [[Vector3]]) -> [[Vector3]] {
+    static func steadied(_ frames: [[Vector3]], along axis: WritableKeyPath<Vector3, Double> = \.z,
+                         lowest: Double = 0.5, highest: Double = 2) -> [[Vector3]] {
         var frames = frames
         for (from, to, moved) in limbs {
             let lengths: [Double] = frames.map { ($0[to.rawValue] - $0[from.rawValue]).length }
@@ -98,22 +99,23 @@ public struct TwoViewFigure: Sendable, Equatable {
             var factors: [Double] = []
             for frame in frames {
                 let d = frame[to.rawValue] - frame[from.rawValue]
-                let want = max(length * length - d.x * d.x - d.y * d.y, 0).squareRoot()
-                factors.append(min(2, max(0.5, want / max(abs(d.z), 1e-6))))
+                let along = d[keyPath: axis]
+                let want = max(length * length - (d.x * d.x + d.y * d.y + d.z * d.z - along * along), 0).squareRoot()
+                factors.append(min(highest, max(lowest, want / max(abs(along), 1e-6))))
             }
             for f in frames.indices {
                 var k = 0.0
                 for near in (f - steadyWindow / 2)...(f + steadyWindow / 2) { k += factors[min(max(near, 0), factors.count - 1)] }
                 k /= Double(steadyWindow)
-                let shift = (frames[f][to.rawValue].z - frames[f][from.rawValue].z) * (k - 1)
-                for joint in moved { frames[f][joint.rawValue].z += shift }
+                let shift = (frames[f][to.rawValue][keyPath: axis] - frames[f][from.rawValue][keyPath: axis]) * (k - 1)
+                for joint in moved { frames[f][joint.rawValue][keyPath: axis] += shift }
             }
         }
         return frames
     }
 
     /// What one camera saw, in metres: right and up, straight from the picture.
-    private struct Seen {
+    struct Seen {
         var times: [Double] = []
         var right: [[Double]] = []
         var up: [[Double]] = []
@@ -133,16 +135,16 @@ public struct TwoViewFigure: Sendable, Equatable {
         }
     }
 
-    private static func increasing(_ values: [Double]) -> Bool {
+    static func increasing(_ values: [Double]) -> Bool {
         values.allSatisfy(\.isFinite) && zip(values, values.dropFirst()).allSatisfy { $0 < $1 }
     }
 
-    private static func interpolate(_ t: Double, _ from: [Double], _ to: [Double]) -> Double {
+    static func interpolate(_ t: Double, _ from: [Double], _ to: [Double]) -> Double {
         sample(to.map { [$0] }, from, at: [t])[0][0]
     }
 
     /// Rows at `times`, read at `at`: linear in between, held at the ends.
-    private static func sample(_ rows: [[Double]], _ times: [Double], at: [Double]) -> [[Double]] {
+    static func sample(_ rows: [[Double]], _ times: [Double], at: [Double]) -> [[Double]] {
         at.map { t in
             guard t > times[0] else { return rows[0] }
             guard t < times[times.count - 1] else { return rows[rows.count - 1] }
@@ -153,7 +155,7 @@ public struct TwoViewFigure: Sendable, Equatable {
         }
     }
 
-    private static func median(_ values: [Double]) -> Double {
+    static func median(_ values: [Double]) -> Double {
         let sorted = values.sorted()
         return sorted.count % 2 == 1 ? sorted[sorted.count / 2] : (sorted[sorted.count / 2 - 1] + sorted[sorted.count / 2]) / 2
     }

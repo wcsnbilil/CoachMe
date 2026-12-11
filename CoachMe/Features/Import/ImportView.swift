@@ -13,9 +13,18 @@ struct ImportView: View {
 
     let initialVideoURL: URL?
     let onImported: ((SwingRecord) -> Void)?
-    init(initialVideoURL: URL? = nil, onImported: ((SwingRecord) -> Void)? = nil) {
+    /// Re-analysis starts from the swing's own settings instead of the defaults.
+    init(initialVideoURL: URL? = nil, settingsFrom swing: SwingRecord? = nil, slowMotion: Bool = false,
+         onImported: ((SwingRecord) -> Void)? = nil) {
         self.initialVideoURL = initialVideoURL
         self.onImported = onImported
+        if let swing {
+            _handedness = State(initialValue: swing.handedness)
+            _club = State(initialValue: swing.club)
+            _cameraView = State(initialValue: swing.cameraView)
+            _title = State(initialValue: swing.title)
+            _isSlowMotion = State(initialValue: slowMotion)
+        }
     }
     @State private var preview: AVPlayer?
     @State private var loadTask: Task<Void, Never>?

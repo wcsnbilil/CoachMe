@@ -67,7 +67,11 @@ struct HomeView: View {
             }
             .background(CoachStyle.background)
             .toolbar(.hidden, for: .navigationBar)
-            .navigationDestination(for: SwingRecord.self) { WorkbenchView(swing: $0) }
+            .navigationDestination(for: SwingRecord.self) { swing in
+                WorkbenchView(swing: swing, onReanalysed: { new in
+                    if let index = path.firstIndex(of: swing) { path[index] = new } else { path.append(new) }
+                })
+            }
             .sheet(isPresented: $showingImport) { ImportView(onImported: { path.append($0) }) }
             .sheet(isPresented: $showingAISettings, onDismiss: refreshAIStatus) { AISettingsView() }
             .sheet(isPresented: $showingRules) { NavigationStack { RuleListView() } }

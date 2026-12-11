@@ -105,6 +105,7 @@ struct WorkbenchView: View {
     @State private var selectedPhase: SwingPhase?
     @State private var videoMetric: VideoMetric = .leadElbow
     let swing: SwingRecord
+    var onReanalysed: ((SwingRecord) -> Void)? = nil
 
     private var isLandscape: Bool { verticalSizeClass == .compact }
 
@@ -137,7 +138,10 @@ struct WorkbenchView: View {
             if let first { loaded.playback?.seek(to: first.timestampSeconds) }
         }
         .sheet(isPresented: $showingReanalysis) {
-            if let model { ImportView(initialVideoURL: library.videoURL(for: model.swing)) }
+            if let model {
+                ImportView(initialVideoURL: library.videoURL(for: model.swing), settingsFrom: model.swing,
+                           slowMotion: model.isSlowMotion, onImported: onReanalysed)
+            }
         }
         .sheet(isPresented: $showingChat) {
             if let model {

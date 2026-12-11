@@ -14,6 +14,7 @@ import AICoach
 final class WorkbenchModel {
     private(set) var swing: SwingRecord
     let cache: AnalysisCache?
+    var isSlowMotion: Bool { cache?.smoothing == SmoothingParameters.slowMotion }
     private(set) var timeline: MetricTimeline?
     /// Smoothed once at load. Everything on screen — skeleton, readouts, chart —
     /// reads from this, so they can never disagree about what a frame contained.

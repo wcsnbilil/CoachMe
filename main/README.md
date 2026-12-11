@@ -1,4 +1,4 @@
-# main @ efc335a
+# main @ 05784fe
 
 ## 1_guide_en.png
 <img src="1_guide_en.png" width="300">
@@ -65,3 +65,24 @@
 
 ## 9_low_camera_zh.png
 <img src="9_low_camera_zh.png" width="300">
+
+## avatar_1_face_on.png
+<img src="avatar_1_face_on.png" width="300">
+
+## avatar_2_down_the_line.png
+<img src="avatar_2_down_the_line.png" width="300">
+
+## avatar_3_from_behind.png
+<img src="avatar_3_from_behind.png" width="300">
+
+## avatar_real_1.png
+<img src="avatar_real_1.png" width="300">
+
+## avatar_real_2.png
+<img src="avatar_real_2.png" width="300">
+
+## avatar_real_3.png
+<img src="avatar_real_3.png" width="300">
+
+## avatar_real_4.png
+<img src="avatar_real_4.png" width="300">

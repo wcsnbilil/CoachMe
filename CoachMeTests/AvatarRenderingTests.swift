@@ -246,7 +246,7 @@ final class AvatarRenderingTests:XCTestCase {
             renderer.scene=avatar.scene; renderer.pointOfView=avatar.camera
             avatar.scene.background.contents=UIColor(hex:0x0E1311)
             let tile=CGSize(width:300,height:380)
-            let yaws:[Double]=[learned.cameraYaw,learned.cameraYaw+.pi/4,0,.pi,learned.cameraYaw + .pi]
+            let yaws:[Double]=[learned.cameraYaw,learned.cameraYaw + .pi/4,0,.pi,learned.cameraYaw + .pi]
             var rows:[UIImage]=[]
             for (figure,video) in moments {
                 avatar.update(figure:figure,showBones:true)

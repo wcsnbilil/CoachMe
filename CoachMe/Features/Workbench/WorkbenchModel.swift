@@ -14,11 +14,18 @@ import AICoach
 final class WorkbenchModel {
     private(set) var swing: SwingRecord
     let cache: AnalysisCache?
+    var isSlowMotion: Bool { cache?.smoothing == SmoothingParameters.slowMotion }
     private(set) var timeline: MetricTimeline?
     /// Smoothed once at load. Everything on screen — skeleton, readouts, chart —
     /// reads from this, so they can never disagree about what a frame contained.
     private let poseFrames: [PoseFrame]
     private var displayFrames: [PoseFrame] = []
+    /// The detector's own estimate of every joint, hidden ones included, for the figure that follows the video.
+    private(set) var figureFrames: [PoseFrame] = []
+    var currentFigureFrame: PoseFrame? {
+        guard let time = playback?.currentTime else { return nil }
+        return figureFrames.nearest(to: time).flatMap { abs($0.timestampSeconds - time) <= 0.15 ? $0 : nil }
+    }
     var playback: PlaybackController?
     var showSkeleton = true
     private(set) var findingPhases = false
@@ -30,6 +37,7 @@ final class WorkbenchModel {
         self.swing = swing
         self.cache = cache
         self.poseFrames = cache?.smoothedFrames() ?? []
+        self.figureFrames = WorldDisplaySmoother().smooth(PoseDisplaySmoother().smooth(cache?.frames ?? []))
         self.displayFrames = WorldDisplaySmoother().smooth(PoseDisplaySmoother().smooth(PoseDisplayCompleter(minVisibility: swing.qualityPolicy.minVisibility)
             .complete(self.poseFrames, keyframes: swing.keyframes)))
         if cache != nil {
@@ -84,6 +92,7 @@ final class WorkbenchModel {
         defer { findingPhases = false }
         do {
             let marks = try await SwingReview.detectPhases(for: swing, videoURL: library.videoURL(for: swing), poseFrames: poseFrames, usePersonCrop: usePersonCrop)
+            try Task.checkCancellation()
             // Do not overwrite marks added while the background analysis ran.
             guard swing.keyframes.isEmpty else { return }
             if marks.isEmpty {
@@ -198,6 +207,8 @@ final class WorkbenchModel {
                             && $0.views.contains(swing.cameraView)
                             && $0.clubs.contains(swing.club)
                             && $0.side.resolve(handedness: swing.handedness) == side
+                            && $0.metricDefinitionHash == definition.definitionHash
+                            && definition.applicableViews.contains(swing.cameraView)
                     }
                     readings.append(.init(
                         metricID: id,
@@ -250,7 +261,10 @@ final class WorkbenchModel {
             quality: quality,
             comparison: nil)
         result.analysisDetails = analysisDetails()
-        let applicableRules = rules.filter { $0.isEnabled && $0.clubs.contains(swing.club) && $0.views.contains(swing.cameraView) }
+        let applicableRules = rules.filter {
+            $0.isEnabled && $0.clubs.contains(swing.club) && $0.views.contains(swing.cameraView)
+                && $0.metricDefinitionHash == MetricCatalog.definition(for: $0.metricID).definitionHash
+        }
         if let data = try? JSONEncoder().encode(applicableRules) {
             result.analysisDetails = (result.analysisDetails ?? "") + "\n适用教练规则（需按阶段匹配）：" + String(decoding: data, as: UTF8.self)
         }

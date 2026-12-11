@@ -61,7 +61,7 @@ def main():
     for n, r in enumerate(rows, 1):
         ad, top, imp = r["phases"]
         lo = max(0, ad - a.lead)
-        npy = a.out / "lowres" / f"{r['name']}.npy"
+        npy = a.out / "lowres" / f"{r['name']}.h{a.height}.lead{a.lead}.npy"
         if npy.exists():
             lm = np.load(npy)
         else:

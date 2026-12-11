@@ -34,10 +34,10 @@ public struct LLMConfiguration: Codable, Sendable, Equatable {
               url.scheme == "https", let host = url.host, !host.isEmpty,
               url.user == nil, url.password == nil, url.query == nil, url.fragment == nil,
               !model.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
-            throw ChatServiceError.transport("请填写 HTTPS API 基础地址和模型 ID；地址不应包含密钥、查询参数或 /chat/completions。")
+            throw ChatServiceError.invalidRequest("请填写 HTTPS API 基础地址和模型 ID；地址不应包含密钥、查询参数或 /chat/completions。")
         }
         guard !url.path.hasSuffix("/chat/completions"), !url.path.hasSuffix("/messages") else {
-            throw ChatServiceError.transport("请填写基础地址，而不是完整请求路径。")
+            throw ChatServiceError.invalidRequest("请填写基础地址，而不是完整请求路径。")
         }
         return url.appendingPathComponent(provider == .claude ? "messages" : "chat/completions")
     }
@@ -106,7 +106,7 @@ public struct LLMChatService: ChatService {
         }
         guard images.count <= AIFramePlan.maximumImageCount, images.allSatisfy({ !$0.jpegData.isEmpty }),
               images.reduce(0, { $0 + $1.jpegData.count }) <= 16_000_000 else {
-            throw ChatServiceError.transport("分析内容过大，请缩短选段后重试。")
+            throw ChatServiceError.invalidRequest("分析内容过大，请缩短选段后重试。")
         }
         let requestModel = !images.isEmpty && configuration.provider == .deepSeek ? "deepseek-flash" : configuration.model.trimmingCharacters(in: .whitespacesAndNewlines)
         var body: [String: Any] = ["model": requestModel, "stream": false]
@@ -167,7 +167,7 @@ public struct LLMChatService: ChatService {
             text = item?["content"] as? String ?? item?["refusal"] as? String
         }
         guard let text, !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
-            throw ChatServiceError.transport("服务没有返回可显示的回答，请检查模型是否支持文本对话。")
+            throw ChatServiceError.invalidRequest("服务没有返回可显示的回答，请检查模型是否支持文本对话。")
         }
         return text
     }
@@ -178,7 +178,7 @@ public struct LLMChatService: ChatService {
             let task = Task {
                 do {
                     // Beta build: no request may leave the device.
-                    if NetworkGate.shared.isOffline { throw ChatServiceError.transport("内测模式下不联网。") }
+                    if NetworkGate.shared.isOffline { throw ChatServiceError.invalidRequest("内测模式下不联网。") }
                     let request = try makeRequest(message: message, conversation: conversation, context: context, options: options)
                     let id = UUID()
                     continuation.yield(.started(messageID: id))

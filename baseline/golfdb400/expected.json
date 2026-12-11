@@ -1,9 +1,9 @@
 {
  "metrics": {
   "clips": 400,
-  "pairs": 162,
-  "pairsAgreeing": 156,
-  "pairAgreement": 0.963,
+  "pairs": 154,
+  "pairsAgreeing": 148,
+  "pairAgreement": 0.961,
   "refused": 22,
   "verdicts": {
    "内下过度": 6,

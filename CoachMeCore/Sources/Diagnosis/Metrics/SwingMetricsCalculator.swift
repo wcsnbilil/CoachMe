@@ -130,9 +130,35 @@ public struct SwingMetricsCalculator: Sendable {
         }
     }
 
+    // MARK: - Address reference
+
+    /// The address pose, built only from points that pass the same gates as every measurement.
+    public func addressReference(from frame: PoseFrame) -> Result<AddressReference, MetricUnavailableReason> {
+        if FrameQuality.evaluate(frame: frame, policy: policy).blockingReason != nil {
+            return .failure(.addressReferenceUnreliable)
+        }
+        if case .failure = positions([.leftShoulder, .rightShoulder, .leftHip, .rightHip], frame) {
+            return .failure(.addressReferenceUnreliable)
+        }
+        guard let reference = AddressReference(frame: frame, space: space) else {
+            return .failure(.addressReferenceUnreliable)
+        }
+        return .success(reference)
+    }
+
+    public func metrics(for frame: PoseFrame,
+                        addressReference: Result<AddressReference, MetricUnavailableReason>?) -> FrameMetrics {
+        switch addressReference {
+        case .success(let reference): return metrics(for: frame, address: reference)
+        case .failure(let reason): return metrics(for: frame, address: nil, missingAddressReason: reason)
+        case nil: return metrics(for: frame, address: nil)
+        }
+    }
+
     // MARK: - Entry point
 
-    public func metrics(for frame: PoseFrame, address: AddressReference?) -> FrameMetrics {
+    public func metrics(for frame: PoseFrame, address: AddressReference?,
+                        missingAddressReason: MetricUnavailableReason = .addressReferenceMissing) -> FrameMetrics {
         let quality = FrameQuality.evaluate(frame: frame, policy: policy)
         var outcomes: [MetricKey: MetricOutcome] = [:]
 
@@ -181,7 +207,7 @@ public struct SwingMetricsCalculator: Sendable {
         ) { AngleMath.unsignedAngleDegrees($0[1] - $0[0], $0[3] - $0[2]) }
 
         // MARK: Group 2 — rotations relative to address
-        let rotations = rotationOutcomes(frame: frame, address: address)
+        let rotations = rotationOutcomes(frame: frame, address: address, missingReason: missingAddressReason)
         outcomes[MetricKey(.shoulderLineRotation, nil)] = rotations.shoulder
         outcomes[MetricKey(.hipLineRotation, nil)] = rotations.hip
         outcomes[MetricKey(.shoulderHipSeparation, nil)] = rotations.separation
@@ -208,11 +234,11 @@ public struct SwingMetricsCalculator: Sendable {
                             quality: quality)
     }
 
-    private func rotationOutcomes(frame: PoseFrame, address: AddressReference?)
+    private func rotationOutcomes(frame: PoseFrame, address: AddressReference?, missingReason: MetricUnavailableReason)
     -> (shoulder: MetricOutcome, hip: MetricOutcome, separation: MetricOutcome) {
 
         guard let address else {
-            let r = MetricOutcome.unavailable(.addressReferenceMissing)
+            let r = MetricOutcome.unavailable(missingReason)
             return (r, r, r)
         }
         if frame.worldLandmarks == nil {

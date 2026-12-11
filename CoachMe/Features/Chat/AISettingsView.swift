@@ -93,9 +93,9 @@ struct AISettingsView: View {
             .onChange(of: configuration.provider) { _, provider in
                 configuration.baseURL = provider.baseURL
                 configuration.model = provider == .deepSeek ? "deepseek-flash" : ""
-                key = ""; status = ""; revealKey = false
+                key = AISettingsStore.key(configuration); status = ""; revealKey = false
             }
-            .onChange(of: configuration.baseURL) { _, _ in key = ""; status = "" }
+            .onChange(of: configuration.baseURL) { _, _ in key = AISettingsStore.key(configuration); status = "" }
         }
     }
 

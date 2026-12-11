@@ -68,6 +68,11 @@ final class LLMChatServiceTests: XCTestCase {
         XCTAssertFalse(body.contains(SwingPathAnalyzer.Verdict.overTheTop.nameZH))
         XCTAssertTrue(LLMChatService.instructions.contains("downswingPath"))
         XCTAssertEqual(c.withComparison(nil).downswingPath,c.downswingPath)
+        let pointed = c.withSelection(phase:.top,timestampSeconds:1.25)
+        XCTAssertEqual(pointed.selectedPhase,.top)
+        XCTAssertEqual(pointed.selectedTimestampSeconds,1.25)
+        XCTAssertEqual(pointed.downswingPath,c.downswingPath)
+        XCTAssertEqual(pointed.readings,c.readings)
         XCTAssertEqual(sent.downswingPath?.drillZH,PathDrill.overTheTop.zh)
         XCTAssertTrue(LLMChatService.instructions.contains("drillZH"))
     }
@@ -84,8 +89,16 @@ final class LLMChatServiceTests: XCTestCase {
     func testRejectsUnsafeOrMalformedBaseURLs() {
         for address in ["http://example.com/v1","https://user:secret@example.com/v1","https://example.com/v1?key=secret","https://example.com/v1/chat/completions"] {
             var c = config(.openAI); c.baseURL = address
-            XCTAssertThrowsError(try c.endpoint())
+            XCTAssertThrowsError(try c.endpoint()) { error in
+                let message = (error as? ChatServiceError)?.messageZH ?? ""
+                XCTAssertFalse(message.isEmpty)
+                XCTAssertFalse(message.hasPrefix("网络错误"), "配置错误不是网络错误")
+            }
         }
+        XCTAssertThrowsError(try LLMChatService.decodeReply(Data("{}".utf8),provider:.openAI)) { error in
+            XCTAssertFalse(((error as? ChatServiceError)?.messageZH ?? "网络错误").hasPrefix("网络错误"))
+        }
+        XCTAssertTrue(ChatServiceError.transport("x").messageZH.hasPrefix("网络错误"))
     }
     func testContextLimitIsEnforcedBeforeRequest() {
         let service = LLMChatService(configuration:config(.openAI),apiKey:"test")

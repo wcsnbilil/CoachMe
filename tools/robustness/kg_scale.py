@@ -16,11 +16,12 @@ import argparse
 import json
 import statistics
 import sys
-from collections import defaultdict
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "faults"))
 from flip_report import SOFT, hard, state  # noqa: E402
+from compare import swing_pairs  # noqa: E402
 
 W, MC = 0.05, 0.05
 
@@ -47,11 +48,7 @@ def main():
     modes = {"固定 1 帧": lambda r: 1.0,
              f"按比例 {frac:.4f} × 下杆帧数": lambda r: frac * (downswing(r) or 0),
              f"按比例，至少 1 帧": lambda r: max(1.0, frac * (downswing(r) or 0))}
-    groups = defaultdict(dict)
-    for r in rows:
-        if "slow" in r:
-            groups[(r.get("youtube_id"), r.get("player"))][r["slow"]] = r
-    pairs = [(g[0], g[1]) for g in groups.values() if 0 in g and 1 in g]
+    pairs = swing_pairs(rows)
     out += [f"实时 / 慢动作配对 {len(pairs)} 组（w = {W}，mc = {MC}）：", "",
             "| kg | 两份结论硬矛盾 | 实时软说法 | 慢动作软说法 | 慢动作「把握不高（下杆）」 |", "|---|---|---|---|---|"]
     for label, kg in modes.items():

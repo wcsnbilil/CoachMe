@@ -7,8 +7,8 @@
   python tools/e2e/golfdb_app_metrics.py report report_app/results.json report_py/results.json --holdout-from 200
 
 Exit 1 when a P0 gate fails (see GATE_*). Numbers per side: verdict counts, refusal rate, real-time vs slow-motion agreement (same swing,
-GolfDB's two copies), held-out over-range rate (clips after the first --holdout-from, which the
-thresholds were not tuned on), plus per-clip App vs Python verdict agreement. Markdown to stdout.
+GolfDB's two copies), held-out over-range rate (clips after the first --holdout-from whose golfer is not among the
+clips the thresholds were tuned on), plus per-clip App vs Python verdict agreement. Markdown to stdout.
 """
 from __future__ import annotations
 
@@ -56,7 +56,8 @@ def numbers(rows: list[dict], holdout_from: int) -> dict:
     by = {r["name"]: r for r in rows}
     c = Counter(r["verdict"] for r in rows)
     agree, total, _ = pair_agreement(by)
-    held = rows[holdout_from:]
+    tuned_on = {r.get("player") for r in rows[:holdout_from]}
+    held = [r for r in rows[holdout_from:] if r.get("player") not in tuned_on]
     held_judged = [r for r in held if r["verdict"] != "无法判断"]
     return dict(n=len(rows), counts=c, refused=c.get("无法判断", 0), pair=(agree, total),
                 held=(sum(r["verdict"] in OVER for r in held_judged), len(held_judged)))
@@ -77,7 +78,7 @@ def report(app_path: Path, py_path: Path | None, holdout_from: int):
         f"{m['counts'].get('内下过度', 0)} / {m['refused']}" for _, m in sides) + " |")
     out.append("| 拒判率 | " + " | ".join(pct(m["refused"], m["n"]) for _, m in sides) + " |")
     out.append("| 实时 vs 慢动作一致 | " + " | ".join(pct(*m["pair"]) for _, m in sides) + " |")
-    out.append(f"| 留出集（第 {holdout_from + 1} 段起）超范围 | " + " | ".join(pct(*m["held"]) for _, m in sides) + " |")
+    out.append(f"| 留出集（第 {holdout_from + 1} 段起、球手不在前 {holdout_from} 段）超范围 | " + " | ".join(pct(*m["held"]) for _, m in sides) + " |")
     ma = sides[0][1]
     gates = [("实时 vs 慢动作一致 ≥95%", ma["pair"][1] > 0 and ma["pair"][0] / ma["pair"][1] >= GATE_PAIR),
              ("拒判率 ≤10%", ma["refused"] / ma["n"] <= GATE_REFUSED),

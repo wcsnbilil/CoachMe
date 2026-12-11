@@ -24,21 +24,29 @@ def load(path: Path, meta: dict | None = None) -> dict:
     return rows
 
 
+def swing_pairs(rows) -> list[tuple[dict, dict]]:
+    """(real-time, slow-motion) copies of the same swing.
+
+    GolfDB only says which video and golfer a clip comes from. A group with more than one real-time or
+    slow-motion clip cannot be paired reliably, so it is left out.
+    """
+    groups = defaultdict(lambda: {0: [], 1: []})
+    for r in (rows.values() if isinstance(rows, dict) else rows):
+        if r.get("slow") in (0, 1):
+            groups[(r.get("youtube_id"), r.get("player"))][r["slow"]].append(r)
+    return [(g[0][0], g[1][0]) for g in groups.values() if len(g[0]) == 1 and len(g[1]) == 1]
+
+
 def pair_agreement(rows: dict) -> tuple[int, int, list]:
-    """Real-time and slow-motion copies share youtube_id and player."""
-    groups = defaultdict(dict)
-    for r in rows.values():
-        if "slow" in r:
-            groups[(r.get("youtube_id"), r.get("player"))][r["slow"]] = r
     agree = total = 0
     bad = []
-    for g in groups.values():
-        if 0 in g and 1 in g and "offset" in g[0] and "offset" in g[1]:
+    for r0, r1 in swing_pairs(rows):
+        if "offset" in r0 and "offset" in r1:
             total += 1
-            if g[0]["verdict"] == g[1]["verdict"]:
+            if r0["verdict"] == r1["verdict"]:
                 agree += 1
             else:
-                bad.append((g[0]["name"], g[0]["offset"], g[1]["name"], g[1]["offset"]))
+                bad.append((r0["name"], r0["offset"], r1["name"], r1["offset"]))
     return agree, total, bad
 
 

@@ -329,7 +329,8 @@ struct ReportView: View {
     }
 
     private func withPath(_ context: SwingAnalysisContext) -> SwingAnalysisContext {
-        var context = context
+        let phase = discussion.flatMap { context.markedPhases.contains($0.phase) ? $0.phase : nil }
+        var context = context.withSelection(phase: phase, timestampSeconds: phase == nil ? nil : discussion?.time)
         context.downswingPath = swing.cameraView == .downTheLine ? path.map { SwingAnalysisContext.DownswingPathSummary($0) } : nil
         return context
     }
@@ -374,7 +375,7 @@ struct ReportView: View {
                 for side in sides {
                     let row = ReportRow.make(metric: id, side: side, phase: keyframe.phase,
                                              time: keyframe.timestampSeconds, outcome: metrics.outcome(id, side),
-                                             finding: findings.first { $0.definition.id == id && $0.phase == keyframe.phase && $0.side == side },
+                                             finding: Self.finding(in: findings, metric: id, phase: keyframe.phase, side: side),
                                              handedness: swing.handedness)
                     switch row.status {
                     case .noRange: uncovered.append(row)
@@ -385,6 +386,17 @@ struct ReportView: View {
             }
             return ReportSection(keyframe: keyframe, rows: rows, unavailable: unavailable, uncovered: uncovered)
         }
+    }
+
+    /// A rule whose conditions match this swing wins over one that does not apply here.
+    static func finding(in findings: [RuleFinding], metric: MetricID, phase: SwingPhase, side: BodySide?) -> RuleFinding? {
+        let matching = findings.filter { $0.definition.id == metric && $0.phase == phase && $0.side == side }
+        return matching.first { finding in
+            switch finding.evaluation {
+            case .notApplicable, .definitionMismatch: return false
+            default: return true
+            }
+        } ?? matching.first
     }
 
     static func context(swing: SwingRecord, timeline: MetricTimeline, rules: [CoachRule]) -> SwingAnalysisContext {
@@ -639,6 +651,8 @@ struct WorkbenchModelContextShim {
                             && $0.views.contains(swing.cameraView)
                             && $0.clubs.contains(swing.club)
                             && $0.side.resolve(handedness: swing.handedness) == side
+                            && $0.metricDefinitionHash == definition.definitionHash
+                            && definition.applicableViews.contains(swing.cameraView)
                     }
                     readings.append(.init(
                         metricID: id, nameZH: definition.nameZH, side: side, phase: phase,

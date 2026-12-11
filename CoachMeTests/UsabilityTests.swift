@@ -2,6 +2,7 @@ import XCTest
 import AVFoundation
 import Model
 import AICoach
+import Diagnosis
 @testable import CoachMe
 
 final class UsabilityTests: XCTestCase {
@@ -89,6 +90,38 @@ final class UsabilityTests: XCTestCase {
         store.discardPendingImport(id:record.id,filename:record.videoFilename)
         XCTAssertTrue(FileManager.default.fileExists(atPath:file.path))
     }
+    @MainActor func testReportRowPrefersTheRuleThatApplies() {
+        let definition = MetricCatalog.definition(for:.shoulderLineRotation)
+        func rule(_ clubs:Set<ClubType>) -> CoachRule {
+            CoachRule(metricID:.shoulderLineRotation,metricDefinitionHash:definition.definitionHash,phases:[.top],side:.bilateral,clubs:clubs)
+        }
+        let driver = RuleFinding(rule:rule([.driver]),definition:definition,phase:.top,timestampSeconds:1,side:nil,
+                                 evaluation:.notApplicable(reason:.clubMismatch))
+        let iron = RuleFinding(rule:rule([.iron]),definition:definition,phase:.top,timestampSeconds:1,side:nil,
+                               evaluation:.inRange(value:80))
+        XCTAssertEqual(ReportView.finding(in:[driver,iron],metric:.shoulderLineRotation,phase:.top,side:nil)?.id,iron.id)
+        XCTAssertEqual(ReportView.finding(in:[driver],metric:.shoulderLineRotation,phase:.top,side:nil)?.id,driver.id)
+        XCTAssertNil(ReportView.finding(in:[iron],metric:.shoulderLineRotation,phase:.impact,side:nil))
+    }
+    @MainActor func testUnreadableLibraryIsNeverOverwrittenOrPruned() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at:root) }
+        let store = LocalStore(root:root)
+        let swingsFile = root.appendingPathComponent("swings.json")
+        let rulesFile = root.appendingPathComponent("rules.json")
+        let unreadable = Data("[{\"future\":true}]".utf8)
+        try unreadable.write(to:swingsFile)
+        try unreadable.write(to:rulesFile)
+        let video = store.videosDirectory.appendingPathComponent("keep.mov")
+        try Data([1]).write(to:video)
+        let library = SwingLibrary(store:store)
+        XCTAssertTrue(FileManager.default.fileExists(atPath:video.path))
+        XCTAssertThrowsError(try store.upsert(swing()))
+        XCTAssertThrowsError(try store.delete(swing()))
+        library.delete(rule:CoachRule(metricID:.shoulderLineRotation,metricDefinitionHash:"x",phases:[.top],side:.bilateral))
+        XCTAssertEqual(try Data(contentsOf:swingsFile),unreadable)
+        XCTAssertEqual(try Data(contentsOf:rulesFile),unreadable)
+    }
     @MainActor func testManualMarkersMustRemainOrdered() {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at:root) }
@@ -118,6 +151,9 @@ final class UsabilityTests: XCTestCase {
         XCTAssertEqual(question.status,.failed)
         await model.retry(question)
         XCTAssertEqual(model.conversation.messages.filter { $0.role == .user }.count,1)
-        XCTAssertEqual(model.conversation.messages.first?.id,question.id)
+        let users = model.conversation.messages.filter { $0.role == .user }
+        XCTAssertEqual(users.first?.id,question.id)
+        XCTAssertNotEqual(model.conversation.messages.first?.id,question.id,"重试的问题移到失败提示之后")
+        XCTAssertEqual(model.conversation.messages.dropLast().last?.id,question.id)
     }
 }

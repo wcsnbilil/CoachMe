@@ -47,6 +47,9 @@ struct AvatarSceneView: UIViewRepresentable {
     var darkStage = false
     /// Free rotation. Off for recorded swings: other views would show depth the single camera did not measure.
     var orbit = false
+    /// The whole swing and the picture's width / height: with both, every joint is drawn where the camera saw it.
+    var sequence: [PoseFrame] = []
+    var aspect: Double?
 
     func makeCoordinator() -> AvatarSceneCoordinator { AvatarSceneCoordinator() }
     func makeUIView(context:Context) -> SCNView {
@@ -67,11 +70,12 @@ struct AvatarSceneView: UIViewRepresentable {
         return view
     }
     func updateUIView(_ view:SCNView,context:Context) {
+        context.coordinator.align(to:sequence,aspect:aspect)
         context.coordinator.update(frame:frame,showBones:showBones)
         if context.coordinator.lastReset != reset {
             context.coordinator.lastReset=reset
-            context.coordinator.camera.position=SCNVector3(Float(sin(angle)*3.4),1.4,Float(cos(angle)*3.4))
-            context.coordinator.camera.look(at:SCNVector3(0,0.92,0))
+            context.coordinator.camera.position=SCNVector3(Float(sin(angle)*3.4),AvatarSceneCoordinator.eyeHeight,Float(cos(angle)*3.4))
+            context.coordinator.camera.look(at:SCNVector3(0,AvatarSceneCoordinator.eyeHeight,0))
             view.pointOfView=context.coordinator.camera
         }
     }
@@ -87,42 +91,51 @@ final class AvatarSceneCoordinator {
     private var innerBones:[SCNNode]=[]
     private let internalRoot=SCNNode()
     private let standardClub=SCNNode()
+    private var skin:SCNMaterial?
     private let rest=GolfAvatarPose.bindPose
     private var initialized=false
     private var previousTimestamp:Double?
     private var hadFrame=false
+    private(set) var fit:GolfAvatarFit?
+    private var drawnFit:GolfAvatarFit?
+    private var aligned:(count:Int,first:Double?,last:Double?,aspect:Double?)=(0,nil,nil,nil)
+    /// Level with the golfer, like the filming camera: no downward tilt between the figure and the video.
+    static let eyeHeight:Float=1.0
 
     init() {
         scene.background.contents=UIColor.secondarySystemGroupedBackground
         camera.camera=SCNCamera()
         camera.camera?.usesOrthographicProjection=true
-        camera.camera?.orthographicScale=1.08
+        camera.camera?.orthographicScale=1.18
         camera.camera?.zNear=0.01; camera.camera?.zFar=30
         scene.rootNode.addChildNode(camera)
         scene.rootNode.addChildNode(rig)
         rig.addChildNode(internalRoot)
-        addLight(type:.ambient,position:SCNVector3(0,2,0),intensity:180)
-        addLight(type:.omni,position:SCNVector3(-2,3,4),intensity:450)
-        addLight(type:.omni,position:SCNVector3(2,2,-2),intensity:250)
-        let base=SCNCylinder(radius:0.65,height:0.018)
-        base.firstMaterial=material(UIColor.systemGray5,metal:0,rough:0.85)
-        let baseNode=SCNNode(geometry:base); baseNode.position=SCNVector3(0,-0.025,0)
-        scene.rootNode.addChildNode(baseNode)
+        scene.lightingEnvironment.contents=Self.studio()
+        scene.lightingEnvironment.intensity=1.0
+        addLight(position:SCNVector3(-2.2,3.2,3.6),intensity:850,color:UIColor(red:1,green:0.97,blue:0.93,alpha:1))
+        addLight(position:SCNVector3(2.6,1.6,2.2),intensity:260,color:UIColor(red:0.86,green:0.92,blue:1,alpha:1))
+        addLight(position:SCNVector3(1.4,2.6,-3.2),intensity:700,color:UIColor(red:0.70,green:0.85,blue:1,alpha:1))
+        addFloor()
         for bone in rest.bones {
             let node=SCNNode(); node.name=bone.name; node.simdTransform=Self.transform(bone)
             rig.addChildNode(node); boneNodes.append(node)
             let length=(bone.end-bone.start).length
-            let geometry=SCNCapsule(capRadius:bone.name == "spine" ? 0.013 : 0.011,height:CGFloat(length))
-            geometry.radialSegmentCount=10
-            geometry.firstMaterial=material(UIColor(red:0.87,green:0.94,blue:1,alpha:1),metal:0,rough:0.6)
-            let inner=SCNNode(geometry:geometry); inner.simdTransform=Self.transform(bone)
-            let center=SIMD3<Float>(0,Float(length/2),0)
-            let local=SCNNode(geometry:geometry); local.simdPosition=center
-            inner.geometry=nil; inner.addChildNode(local)
-            inner.opacity=0.45
+            let inner=SCNNode(); inner.simdTransform=Self.transform(bone)
+            if !["pelvis","head"].contains(bone.name) && !bone.name.hasSuffix("Hand") && !bone.name.hasSuffix("Foot") {
+                let line=SCNCapsule(capRadius:bone.name == "spine" ? 0.007 : 0.006,height:CGFloat(length))
+                line.radialSegmentCount=10; line.firstMaterial=overlay(UIColor(white:1,alpha:0.85))
+                let local=SCNNode(geometry:line); local.simdPosition=SIMD3<Float>(0,Float(length/2),0); local.renderingOrder=20
+                inner.addChildNode(local)
+            }
+            if !["pelvis","spine","head"].contains(bone.name) {
+                let dot=SCNSphere(radius:bone.name.hasSuffix("Hand") || bone.name.hasSuffix("Foot") ? 0.014 : 0.019)
+                dot.segmentCount=20; dot.firstMaterial=overlay(UIColor(hex:0xC6F24E))
+                let joint=SCNNode(geometry:dot); joint.renderingOrder=21
+                inner.addChildNode(joint)
+            }
             internalRoot.addChildNode(inner); innerBones.append(inner)
         }
-        addRibs()
         addStandardClub()
         loadSkin()
         update(frame:nil,showBones:true)
@@ -146,26 +159,48 @@ final class AvatarSceneCoordinator {
         scene.rootNode.addChildNode(standardClub)
     }
 
-    private func addLight(type:SCNLight.LightType,position:SCNVector3,intensity:CGFloat) {
-        let node=SCNNode(); node.light=SCNLight(); node.light?.type=type; node.light?.intensity=intensity
-        node.position=position; scene.rootNode.addChildNode(node)
+    private func addLight(position:SCNVector3,intensity:CGFloat,color:UIColor) {
+        let node=SCNNode(); node.light=SCNLight(); node.light?.type = .directional
+        node.light?.intensity=intensity; node.light?.color=color
+        node.position=position; node.look(at:SCNVector3(0,0.95,0)); scene.rootNode.addChildNode(node)
     }
     private func material(_ color:UIColor,metal:CGFloat,rough:CGFloat) -> SCNMaterial {
         let m=SCNMaterial(); m.lightingModel = .physicallyBased; m.diffuse.contents=color
         m.metalness.contents=metal; m.roughness.contents=rough; return m
     }
-    private func addRibs() {
-        // Stylized inner structure, not a medical anatomical model.
-        guard innerBones.count>2 else{return}
-        for i in 0..<7 {
-            let radius=CGFloat(0.12+0.04*sin(Double(i)/6 * .pi))
-            let shape=SCNTorus(ringRadius:radius,pipeRadius:0.0045)
-            shape.ringSegmentCount=32; shape.pipeSegmentCount=6
-            shape.firstMaterial=material(UIColor(red:0.79,green:0.89,blue:1,alpha:1),metal:0,rough:0.65)
-            let node=SCNNode(geometry:shape); node.position=SCNVector3(0,0.17+Float(i)*0.04,0)
-            node.scale=SCNVector3(1,1,0.57); innerBones[1].addChildNode(node)
+    private func overlay(_ color:UIColor) -> SCNMaterial {
+        let m=SCNMaterial(); m.lightingModel = .constant; m.diffuse.contents=color
+        m.readsFromDepthBuffer=false; m.writesToDepthBuffer=false; return m
+    }
+    private func addFloor() {
+        let size=CGSize(width:256,height:256)
+        let shadow=UIGraphicsImageRenderer(size:size).image { context in
+            let colors=[UIColor(red:0,green:0,blue:0,alpha:0.42).cgColor,UIColor(red:0,green:0,blue:0,alpha:0.16).cgColor,
+                        UIColor(red:0,green:0,blue:0,alpha:0).cgColor] as CFArray
+            guard let gradient=CGGradient(colorsSpace:CGColorSpaceCreateDeviceRGB(),colors:colors,locations:[0,0.45,1]) else { return }
+            context.cgContext.drawRadialGradient(gradient,startCenter:CGPoint(x:128,y:128),startRadius:0,
+                                                 endCenter:CGPoint(x:128,y:128),endRadius:128,options:[])
         }
-
+        let plane=SCNPlane(width:1.5,height:1.1)
+        let m=SCNMaterial(); m.lightingModel = .constant; m.diffuse.contents=shadow; m.writesToDepthBuffer=false; m.isDoubleSided=true
+        plane.firstMaterial=m
+        let node=SCNNode(geometry:plane); node.eulerAngles=SCNVector3(-Float.pi/2,0,0); node.position=SCNVector3(0,0.004,0.04)
+        node.renderingOrder = -1
+        scene.rootNode.addChildNode(node)
+        let ring=SCNTorus(ringRadius:0.62,pipeRadius:0.003); ring.ringSegmentCount=96; ring.pipeSegmentCount=6
+        let line=SCNMaterial(); line.lightingModel = .constant; line.diffuse.contents=UIColor(white:0.55,alpha:0.5)
+        ring.firstMaterial=line
+        let ringNode=SCNNode(geometry:ring); ringNode.position=SCNVector3(0,0.002,0)
+        scene.rootNode.addChildNode(ringNode)
+    }
+    private static func studio() -> UIImage {
+        let size=CGSize(width:64,height:128)
+        return UIGraphicsImageRenderer(size:size).image { context in
+            let colors=[UIColor(red:1,green:1,blue:1,alpha:1).cgColor,UIColor(red:0.62,green:0.66,blue:0.72,alpha:1).cgColor,
+                        UIColor(red:0.16,green:0.17,blue:0.19,alpha:1).cgColor] as CFArray
+            guard let gradient=CGGradient(colorsSpace:CGColorSpaceCreateDeviceRGB(),colors:colors,locations:[0,0.5,1]) else { return }
+            context.cgContext.drawLinearGradient(gradient,start:.zero,end:CGPoint(x:0,y:size.height),options:[])
+        }
     }
 
     private struct Mesh:Decodable {
@@ -187,11 +222,14 @@ final class AvatarSceneCoordinator {
         let normals=(0..<count).map { i in SCNVector3(mesh.normals[i*3],mesh.normals[i*3+1],mesh.normals[i*3+2]) }
         let geometry=SCNGeometry(sources:[SCNGeometrySource(vertices:vertices),SCNGeometrySource(normals:normals)],
             elements:[SCNGeometryElement(indices:mesh.triangles,primitiveType:.triangles)])
-        let skin=material(UIColor(red:0.18,green:0.45,blue:0.92,alpha:1),metal:0.12,rough:0.28)
-        skin.lightingModel = .blinn
-        skin.specular.contents=UIColor(white:0.3,alpha:1); skin.shininess=24
-        skin.transparency=0.86; skin.transparencyMode = .dualLayer; skin.isDoubleSided=false
+        let skin=material(UIColor(red:0.80,green:0.84,blue:0.90,alpha:1),metal:0,rough:0.52)
+        skin.shaderModifiers=[.fragment:"""
+        float rim = pow(1.0 - clamp(dot(_surface.normal, _surface.view), 0.0, 1.0), 3.0);
+        _output.color.rgb += vec3(0.45, 0.68, 1.0) * rim * 0.55 * _output.color.a;
+        """]
+        skin.transparencyMode = .dualLayer; skin.isDoubleSided=false
         skin.writesToDepthBuffer=true
+        self.skin=skin
         geometry.firstMaterial=skin
         let weights=SCNGeometrySource(data:mesh.weights.withUnsafeBytes { Data($0) },semantic:.boneWeights,
             vectorCount:count,usesFloatComponents:true,componentsPerVector:4,bytesPerComponent:4,dataOffset:0,dataStride:16)
@@ -205,17 +243,25 @@ final class AvatarSceneCoordinator {
         node.renderingOrder=10
         rig.addChildNode(node)
     }
+    func align(to sequence:[PoseFrame],aspect:Double?) {
+        let key=(count:sequence.count,first:sequence.first?.timestampSeconds,last:sequence.last?.timestampSeconds,aspect:aspect)
+        guard key != aligned else { return }
+        aligned=key
+        fit=aspect.flatMap { GolfAvatarFit(frames:sequence,aspect:$0) }
+    }
+    func use(_ fit:GolfAvatarFit?) { self.fit=fit }
     func update(frame:PoseFrame?,showBones:Bool) {
         internalRoot.isHidden = !showBones
+        skin?.transparency = showBones ? 0.42 : 1
         standardClub.isHidden = frame != nil
-        guard !initialized || frame?.timestampSeconds != previousTimestamp || hadFrame != (frame != nil) else{return}
+        guard !initialized || frame?.timestampSeconds != previousTimestamp || hadFrame != (frame != nil) || drawnFit != fit else{return}
         initialized=true
-        previousTimestamp=frame?.timestampSeconds; hadFrame=frame != nil
-        let pose=GolfAvatarPose(frame:frame)
+        previousTimestamp=frame?.timestampSeconds; hadFrame=frame != nil; drawnFit=fit
+        let pose=GolfAvatarPose(frame:frame,fit:fit)
         SCNTransaction.begin(); SCNTransaction.animationDuration=0
         for (index,bone) in pose.bones.enumerated() {
-            boneNodes[index].simdTransform=Self.transform(bone)
-            innerBones[index].simdTransform=Self.transform(bone)
+            boneNodes[index].simdTransform=Self.posed(bone)
+            innerBones[index].simdTransform=Self.posed(bone)
         }
         SCNTransaction.commit()
     }
@@ -233,5 +279,11 @@ final class AvatarSceneCoordinator {
         }
         let q=simd_quatf(from:SIMD3<Float>(0,1,0),to:simd_normalize(end-start))
         var matrix=simd_float4x4(q); matrix.columns.3=SIMD4<Float>(start,1); return matrix
+    }
+    /// The bind transform stretched to the filmed golfer's own proportions.
+    static func posed(_ bone:GolfAvatarBone) -> simd_float4x4 {
+        var matrix=transform(bone)
+        matrix.columns.0 *= Float(bone.widthScale); matrix.columns.1 *= Float(bone.lengthScale)
+        return matrix
     }
 }

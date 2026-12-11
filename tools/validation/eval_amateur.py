@@ -195,7 +195,7 @@ def main():
     p.add_argument("--min-confidence", choices=list(CONF_RANK), default="low")
     p.add_argument("--metrics-only", action="store_true")
     a = p.parse_args()
-    if a.out.resolve().is_relative_to(ROOT) or (a.videos and a.videos.resolve().is_relative_to(ROOT)):
+    if not a.metrics_only and (a.out.resolve().is_relative_to(ROOT) or (a.videos and a.videos.resolve().is_relative_to(ROOT))):
         sys.exit("--out / --videos must be outside the repo: clips and landmarks never get committed")
 
     all_rows = read_sheet(a.sheet)

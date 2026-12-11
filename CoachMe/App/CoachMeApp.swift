@@ -60,7 +60,7 @@ final class SwingLibrary {
     }
 
     func save(rule: CoachRule) {
-        var all = rules
+        guard var all = try? store.readRules() else { return }
         if let index = all.firstIndex(where: { $0.id == rule.id }) {
             all[index] = rule
         } else {
@@ -71,7 +71,7 @@ final class SwingLibrary {
     }
 
     func delete(rule: CoachRule) {
-        var all = rules
+        guard var all = try? store.readRules() else { return }
         all.removeAll { $0.id == rule.id }
         try? store.saveRules(all)
         reload()

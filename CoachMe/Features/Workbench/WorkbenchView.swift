@@ -105,6 +105,7 @@ struct WorkbenchView: View {
     @State private var selectedPhase: SwingPhase?
     @State private var videoMetric: VideoMetric = .leadElbow
     let swing: SwingRecord
+    var onReanalysed: ((SwingRecord) -> Void)? = nil
 
     private var isLandscape: Bool { verticalSizeClass == .compact }
 
@@ -121,7 +122,10 @@ struct WorkbenchView: View {
         .toolbar(isLandscape ? .hidden : .visible, for: .navigationBar)
         .toolbarBackground(CoachStyle.background, for: .navigationBar)
         .toolbar { toolbarContent }
-        .onDisappear { phaseTask?.cancel(); model?.playback?.pause() }
+        .onDisappear {
+            if !showingReport { phaseTask?.cancel() }
+            model?.playback?.pause()
+        }
         .task {
             guard model == nil else { return }
             let loaded = WorkbenchModel(swing: swing,
@@ -134,7 +138,10 @@ struct WorkbenchView: View {
             if let first { loaded.playback?.seek(to: first.timestampSeconds) }
         }
         .sheet(isPresented: $showingReanalysis) {
-            if let model { ImportView(initialVideoURL: library.videoURL(for: model.swing)) }
+            if let model {
+                ImportView(initialVideoURL: library.videoURL(for: model.swing), settingsFrom: model.swing,
+                           slowMotion: model.isSlowMotion, onImported: onReanalysed)
+            }
         }
         .sheet(isPresented: $showingChat) {
             if let model {
@@ -165,6 +172,7 @@ struct WorkbenchView: View {
         }
         .confirmationDialog("删除这次分析？", isPresented: $confirmingDelete, titleVisibility: .visible) {
             Button("删除分析", role: .destructive) {
+                phaseTask?.cancel()
                 if let model { library.delete(model.swing) }
                 dismiss()
             }
@@ -384,8 +392,10 @@ struct StageVideo: View {
                 }
             } else {
                 // Original camera only: single-camera depth is not good enough to turn the body.
-                AvatarSceneView(frame: model.currentDisplayPoseFrame, angle: 0, reset: 0,
-                                showBones: model.showSkeleton, darkStage: true)
+                AvatarSceneView(frame: model.currentFigureFrame, angle: 0, reset: 0,
+                                showBones: model.showSkeleton, darkStage: true,
+                                sequence: model.figureFrames,
+                                aspect: model.videoSize.height > 0 ? model.videoSize.width / model.videoSize.height : nil)
                     .accessibilityLabel("三维人体估计，原机位回放")
             }
         }

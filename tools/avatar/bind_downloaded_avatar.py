@@ -27,7 +27,7 @@ body.data.materials.clear()
 source_bones=[dict(name='pelvis',start=[0,.80,0],end=[0,1.04,0]),
  dict(name='spine',start=[0,.87,0],end=[0,1.325,0]),
  dict(name='head',start=[0,1.395,.005],end=[0,1.67,.015])]
-for name,s in [('left',-1),('right',1)]:
+for name,s in [('left',1),('right',-1)]:
  sh=[s*.185,1.325,0];el=[s*.282,1.105,.012];wr=[s*.377,.853,.025]
  hip=[s*.105,.87,0];kn=[s*.140,.465,.005];an=[s*.175,.082,.005]
  for suffix,a,z in [('UpperArm',sh,el),('Forearm',el,wr),('Hand',wr,[s*.419,.732,.034]),('Thigh',hip,kn),('Shin',kn,an),('Foot',an,[s*.194,.04,.158])]:
@@ -37,7 +37,7 @@ assert [b['name'] for b in source_bones]==[b['name'] for b in bones]
 def frame_matrix(b):
  a=Vector(b['start']);d=Vector(b['end'])-a;y=d.normalized()
  # Must match SceneKit's torso across-axis frame, including the roll.
- raw=Vector((1,0,0));x=(raw-y*raw.dot(y)).normalized();z=x.cross(y)
+ raw=Vector((-1,0,0));x=(raw-y*raw.dot(y)).normalized();z=x.cross(y)
  m=Matrix((x,y,z)).transposed().to_4x4()
  m.translation=a;return m
 arm_data=bpy.data.armatures.new('CoachMeRig');arm=bpy.data.objects.new('CoachMeRig',arm_data);bpy.context.collection.objects.link(arm)

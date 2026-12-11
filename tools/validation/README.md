@@ -62,6 +62,8 @@ python tools/validation/eval_amateur.py \
 ```
 
 输出（都在 `--out`）：`clips_filled.csv`（填了 coachme_* 的表）、`report.md`、`landmarks/`（关键点缓存，第二次跑只要几秒）。
+人在画面里太小时（整帧找不到人、认不出阶段），脚本会按画面里运动最大的区域找到人、放大后再判，`coachme_reason` 里注明「自动放大人物后判定（App 没有这一步）」；App 对这种片子是让重拍。只想看 App 原样的结果加 `--no-zoom`。
+
 只想重算指标：`--metrics-only --sheet run1/clips_filled.csv`。`--min-confidence high` 只算高置信度。
 
 ## 5. 指标怎么算

@@ -125,13 +125,39 @@ def figure(p: np.ndarray, direction: str, missing: np.ndarray) -> np.ndarray:
 
 
 LOWEST, HIGHEST = 0.75, 1.33
+ACROSS = [(11, 12), (23, 24)]
+NARROWEST = 0.75
+SURE = 0.25
+
+
+def widened(points: np.ndarray, axis: int) -> np.ndarray:
+    """Players finish differently, so near the finish the average puts both shoulders (and both hips) at
+    almost the same place in the learned direction, and the body would go flat. Along `axis` the two are
+    pushed apart, evenly, until the body is at least NARROWEST of its median width over the swing. Which
+    one is in front is taken from the last moment where the average was SURE of it."""
+    q = points.copy()
+    for a, b in ACROSS:
+        d = q[:, b] - q[:, a]
+        width = np.median(np.linalg.norm(d, axis=1))
+        flat = (d ** 2).sum(axis=1) - d[:, axis] ** 2
+        least = np.sqrt(np.maximum((NARROWEST * width) ** 2 - flat, 0))
+        sure = np.abs(d[:, axis]) >= SURE * width
+        if not sure.any():
+            continue
+        last = np.maximum.accumulate(np.where(sure, np.arange(len(d)), -1))
+        last[last < 0] = np.argmax(sure)
+        side = np.sign(d[last, axis])
+        add = np.maximum(least - side * d[:, axis], 0) * side / 2
+        q[:, a, axis] -= add
+        q[:, b, axis] += add
+    return q
 
 
 def steady(points: np.ndarray, axis: int) -> np.ndarray:
     """The learned direction is an average of many players; this golfer's limbs still have to keep one
     length. Along `axis` each limb is rescaled (within LOWEST..HIGHEST, never changing sign, by a factor
     that changes gently) towards its median length over the swing. The filmed directions stay as filmed."""
-    q = points.copy()
+    q = widened(points, axis)
     for a, b, moved in LIMBS:
         d = q[:, b] - q[:, a]
         length = np.median(np.linalg.norm(d, axis=1))
@@ -348,6 +374,15 @@ def selftest(model_path: Path):
     rigid[:, :, 1] = np.linspace(1, 0, 33) ** 2
     rigid[:, :, 2] = np.sin(np.arange(33))
     assert np.abs(steady(rigid, 0) - rigid).max() < 1e-9
+    rigid[:, [12, 24]] = rigid[:, [11, 23]] + np.array([0.3, 0.0, 0.0])
+    flat = rigid.copy()
+    flat[15:, [12, 24], 0] = flat[15:, [11, 23], 0]
+    wide = widened(flat, 0)
+    for a, b in ACROSS:
+        width = np.linalg.norm(wide[:, b] - wide[:, a], axis=1)
+        assert width.min() > NARROWEST * np.median(width) - 1e-9, "the body never goes flat"
+        assert (np.sign(wide[15:, b, 0] - wide[15:, a, 0]) == np.sign(rigid[0, b, 0] - rigid[0, a, 0])).all()
+    assert np.abs(wide[:, :, 1:] - flat[:, :, 1:]).max() == 0
     print("prior selftest ok")
 
 

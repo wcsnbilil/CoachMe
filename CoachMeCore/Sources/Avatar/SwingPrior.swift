@@ -15,6 +15,35 @@ public enum SwingPrior {
         .rightEyeOuter: .nose, .mouthLeft: .nose, .mouthRight: .nose,
         .leftPinky: .leftWrist, .leftThumb: .leftWrist, .rightPinky: .rightWrist, .rightThumb: .rightWrist]
 
+    static let across: [(PoseJoint, PoseJoint)] = [(.leftShoulder, .rightShoulder), (.leftHip, .rightHip)]
+    static let narrowest = 0.75
+    static let sure = 0.25
+
+    /// Players finish differently, so near the finish the average puts both shoulders (and both hips) at
+    /// almost the same place in the learned direction, and the body would go flat. The two are pushed
+    /// apart, evenly, until the body is at least `narrowest` of its median width over the swing. Which one
+    /// is in front is taken from the last frame where the average was `sure` of it.
+    static func widened(_ frames: [[Vector3]], along axis: WritableKeyPath<Vector3, Double>) -> [[Vector3]] {
+        var frames = frames
+        for (a, b) in across {
+            let between: [Vector3] = frames.map { $0[b.rawValue] - $0[a.rawValue] }
+            guard !between.isEmpty else { continue }
+            let width = TwoViewFigure.median(between.map(\.length))
+            guard let first = between.first(where: { abs($0[keyPath: axis]) >= sure * width }) else { continue }
+            var side: Double = first[keyPath: axis] < 0 ? -1 : 1
+            for (f, d) in between.enumerated() {
+                let along = d[keyPath: axis]
+                if abs(along) >= sure * width { side = along < 0 ? -1 : 1 }
+                let flat = d.x * d.x + d.y * d.y + d.z * d.z - along * along
+                let least = max(narrowest * width * narrowest * width - flat, 0).squareRoot()
+                let add = max(least - side * along, 0) * side / 2
+                frames[f][a.rawValue][keyPath: axis] -= add
+                frames[f][b.rawValue][keyPath: axis] += add
+            }
+        }
+        return frames
+    }
+
     /// Where the filming camera stands around the figure, as a turn about the vertical from the face-on
     /// position: 0 for a face-on video; a down-the-line camera stands on the side the toes point away from.
     public static func cameraYaw(frames: [PoseFrame], aspect: Double, camera: Camera) -> Double {
@@ -80,7 +109,8 @@ public enum SwingPrior {
             }
             joints.append(figure)
         }
-        joints = TwoViewFigure.steadied(joints, along: camera == .downTheLine ? \.x : \.z, lowest: lowest, highest: highest)
+        let axis: WritableKeyPath<Vector3, Double> = camera == .downTheLine ? \.x : \.z
+        joints = TwoViewFigure.steadied(widened(joints, along: axis), along: axis, lowest: lowest, highest: highest)
         return kept.indices.map { TwoViewFigure(timestampSeconds: seen.times[kept[$0]], joints: joints[$0]) }
     }
 }

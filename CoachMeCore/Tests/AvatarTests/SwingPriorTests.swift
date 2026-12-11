@@ -55,6 +55,33 @@ final class SwingPriorTests: XCTestCase {
         }
     }
 
+    /// Near the finish the average has both shoulders at one place; the body must keep its width.
+    func testTheBodyNeverGoesFlat() {
+        var frames: [[Vector3]] = (0..<20).map { _ in
+            (0..<33).map { j in Vector3(Double(j) / 32, 1 - Double(j) / 32, sin(Double(j))) }
+        }
+        for f in frames.indices {
+            frames[f][PoseJoint.rightShoulder.rawValue] = frames[f][PoseJoint.leftShoulder.rawValue] + Vector3(0.3, 0, 0)
+            frames[f][PoseJoint.rightHip.rawValue] = frames[f][PoseJoint.leftHip.rawValue] + Vector3(0.3, 0, 0)
+        }
+        let rest = frames[0]
+        for f in 15..<20 {
+            frames[f][PoseJoint.rightShoulder.rawValue].x = frames[f][PoseJoint.leftShoulder.rawValue].x
+            frames[f][PoseJoint.rightHip.rawValue].x = frames[f][PoseJoint.leftHip.rawValue].x
+        }
+        let wide = SwingPrior.widened(frames, along: \.x)
+        for (a, b) in SwingPrior.across {
+            let full = (rest[b.rawValue] - rest[a.rawValue]).length
+            for f in wide.indices {
+                let between = wide[f][b.rawValue] - wide[f][a.rawValue]
+                XCTAssertGreaterThan(between.length, SwingPrior.narrowest * full - 1e-9)
+                XCTAssertGreaterThan(between.x, 0, "谁在前面不变")
+                XCTAssertEqual(wide[f][b.rawValue].y, frames[f][b.rawValue].y)
+                XCTAssertEqual(wide[f][b.rawValue].z, frames[f][b.rawValue].z)
+            }
+        }
+    }
+
     func testTheTableIsARightHandedSwingSeenFromTheFront() {
         let table = SwingPriorTable.line
         XCTAssertEqual(table.count, (SwingPriorTable.phases - 1) * SwingPriorTable.perSegment + 1)

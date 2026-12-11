@@ -1,4 +1,4 @@
-# claude/avatar-facing @ e35639b
+# claude/avatar-facing @ 40ee523
 
 ## 1_guide_en.png
 <img src="1_guide_en.png" width="300">
@@ -74,3 +74,15 @@
 
 ## avatar_3_from_behind.png
 <img src="avatar_3_from_behind.png" width="300">
+
+## avatar_real_1.png
+<img src="avatar_real_1.png" width="300">
+
+## avatar_real_2.png
+<img src="avatar_real_2.png" width="300">
+
+## avatar_real_3.png
+<img src="avatar_real_3.png" width="300">
+
+## avatar_real_4.png
+<img src="avatar_real_4.png" width="300">

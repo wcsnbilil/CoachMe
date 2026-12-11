@@ -4,6 +4,8 @@ import SwiftUI
 import AICoach
 import AppPolicy
 import Beta
+import Model
+import Avatar
 @testable import CoachMe
 
 /// Beta build acceptance: AI and the other metrics cannot be reached, nothing
@@ -35,13 +37,56 @@ final class BetaModeAppTests: XCTestCase {
         XCTAssertTrue(Set(features).isDisjoint(with: blocked))
     }
 
-    /// The beta has a 3D replay, but only from the filming camera: no rotation, no view presets.
+    /// From one camera the 3D replay stays at the filming angle: no rotation, no view presets.
+    /// Only a figure measured from two cameras may be turned.
     @MainActor
-    func testBeta3DReplayCannotChangeTheView() {
+    func testBeta3DReplayTurnsOnlyWhenMeasuredFromTwoCameras() {
         XCTAssertEqual(BetaRoute.replay3D(UUID()).feature, .avatarReplay)
         let scene = BetaReplay3DView.scene(frame: nil)
-        XCTAssertFalse(scene.orbit, "内测版 3D 回放不能拖动换视角")
-        XCTAssertEqual(scene.angle, 0, "内测版 3D 回放只用原机位")
+        XCTAssertFalse(scene.orbit, "单机位的 3D 回放不能拖动换视角")
+        XCTAssertEqual(scene.angle, 0, "单机位的 3D 回放只用原机位")
+        XCTAssertNil(scene.figure)
+        let turnable = BetaReplay3DView.turnable(figure: TwoViewFigure(timestampSeconds: 0, joints: []))
+        XCTAssertTrue(turnable.orbit)
+        XCTAssertNil(turnable.frame, "可旋转的小人不用单机位的深度估计")
+        XCTAssertNotNil(turnable.figure)
+    }
+
+    @MainActor
+    func testFaceOnAndDownTheLineSwingsAreLinedUpAtTheirSharedPhases() throws {
+        func filmed(faceOn: Bool, phases: [(SwingPhase, Double)]) -> TwoViewReplay.Filmed {
+            var points = Array(repeating: Vector3(0, 1.6, 0.1), count: 33)
+            for (joint, p) in GolfAvatarPose.rest { points[joint.rawValue] = p }
+            for (heel, toe, x) in [(PoseJoint.leftHeel, PoseJoint.leftFootIndex, 0.23), (.rightHeel, .rightFootIndex, -0.23)] {
+                points[heel.rawValue] = Vector3(x, 0, -0.05)
+                points[toe.rawValue] = Vector3(x, 0, 0.15)
+            }
+            let aspect = faceOn ? 16.0 / 9 : 9.0 / 16
+            let frames: [PoseFrame] = (0..<60).map { i in
+                let lift = 0.3 * sin(Double(i) / 59 * .pi)
+                var image: [Landmark] = [], world: [Landmark] = []
+                for (j, p) in points.enumerated() {
+                    let y = j == PoseJoint.leftWrist.rawValue ? p.y + lift : p.y
+                    let right = faceOn ? p.x : p.z
+                    image.append(Landmark(0.5 + right * 0.4 / aspect, 0.9 - y * 0.4, 0, visibility: 1, presence: 1))
+                    world.append(Landmark(right, -y, 0, visibility: 1, presence: 1))
+                }
+                return PoseFrame(timestampSeconds: Double(i) / 30, imageLandmarks: image, worldLandmarks: world, detectedPersonCount: 1)
+            }
+            return TwoViewReplay.Filmed(frames: frames, keyframes: phases.map { Keyframe(phase: $0.0, timestampSeconds: $0.1) },
+                                        aspect: aspect)
+        }
+        let line = filmed(faceOn: false, phases: [(.address, 0.2), (.top, 1.0), (.impact, 1.4), (.finish, 1.9)])
+        let face = filmed(faceOn: true, phases: [(.address, 0.1), (.takeaway, 0.4), (.top, 1.0), (.impact, 1.5)])
+        let figures = try XCTUnwrap(TwoViewReplay.fuse(faceOn: face, downTheLine: line))
+        XCTAssertEqual(try XCTUnwrap(figures.first).timestampSeconds, 0.2, accuracy: 1e-9)
+        XCTAssertEqual(try XCTUnwrap(figures.last).timestampSeconds, 1.4, accuracy: 1e-9)
+        let hips = figures[0].joints[PoseJoint.leftHip.rawValue]
+        XCTAssertEqual(hips.x, 0.15, accuracy: 0.01)
+        XCTAssertEqual(hips.y, 0.96, accuracy: 0.01)
+        XCTAssertGreaterThan(figures[0].joints[PoseJoint.leftFootIndex.rawValue].z, figures[0].joints[PoseJoint.leftHeel.rawValue].z)
+        let noShared = filmed(faceOn: true, phases: [(.takeaway, 0.4)])
+        XCTAssertNil(TwoViewReplay.fuse(faceOn: noShared, downTheLine: line))
     }
 
     // MARK: Zero network requests (URLProtocol interception)

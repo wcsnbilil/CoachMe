@@ -30,6 +30,7 @@
 | 快速预检 | `Diagnosis/Preflight/Preflight.swift`，Python 主版本 `tools/preflight/` | 导入后提前拒判，规则与完整分析一致 |
 | 结论把握（软说法） | `SwingPathAnalyzer.Confidence` | 接近边界 / 追踪不稳 / 机位略偏 |
 | 原机位 3D 回放 | `PoseDetection/Smoothing/WorldDisplaySmoother.swift`、`BetaReplay3DView` | 三维只按拍摄机位回放 |
+| 可旋转的 3D 回放 | `Avatar/TwoViewFigure.swift`、`SwingAnalysis/TwoViewReplay.swift`、`tools/avatar/fuse.py` | 加了正面视频才能转：左右和高度取正面画面，前后取后方画面，两次挥杆按阶段对齐 |
 | 两次挥杆对比 | `AICoach/SwingComparison.swift`、`ComparisonView` | |
 | 测试记录与导出 | `Beta/BetaRecord.swift` | 导出 schema 6，不含视频和关键点 |
 
@@ -117,7 +118,7 @@ App 侧的越界调用还在，并且多了一处：`Features/Beta/BetaAnalysisR
 | `Metrics/` | `MetricCatalog` `MetricDefinition` `SwingMetricsCalculator` | 关节角等 8 个指标 | Diagnosis（指标） |
 | `Rules/` | `CoachRule` `RuleEngine` | 教练自定义范围判定 | Diagnosis（规则） |
 | `Chat/` | `ChatModels` `ChatService` `LLMChatService` `SwingAnalysisContext` `AIFramePlan` | AI 教练消息模型、上下文、**含 URLSession 网络请求** | AICoach |
-| `Avatar/` | `GolfAvatarPose` | 3D 人体骨骼驱动 | UI 支撑 |
+| `Avatar/` | `GolfAvatarPose` `GolfAvatarFit` `TwoViewFigure` | 3D 人体骨骼驱动、双机位合成 | UI 支撑 |
 
 ClubTracking：**Swift 侧不存在**，只有 Python 原型 `tools/club/club_track.py`、`hd_pipeline.py`（Hough + SAM 2，提交信息自述“未验证”）。
 

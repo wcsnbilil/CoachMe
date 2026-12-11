@@ -165,6 +165,51 @@ final class AvatarRenderingTests:XCTestCase {
         }
     }
 
+    /// A figure fused from a face-on and a down-the-line swing (numbers from `tools/avatar/fuse.py`), walked around.
+    @MainActor func testTwoViewFigureFromEveryAngle() throws {
+        struct Fixture:Decodable { let seconds:[Double]; let joints:[[[Double]]] }
+        let url=try XCTUnwrap(Bundle(for:type(of:self)).url(forResource:"two_view_figure",withExtension:"json"))
+        let fixture=try JSONDecoder().decode(Fixture.self,from:Data(contentsOf:url))
+        let figures=zip(fixture.seconds,fixture.joints).map { TwoViewFigure(timestampSeconds:$0,joints:$1.map { Vector3($0[0],$0[1],$0[2]) }) }
+        XCTAssertGreaterThan(figures.count,20)
+        for figure in figures {
+            let pose=GolfAvatarPose(figure:figure)
+            XCTAssertTrue(pose.hasObservation,"\(figure.timestampSeconds)")
+            for joint in GolfAvatarPose.rest.keys { XCTAssertEqual(pose.joints[joint],figure.joints[joint.rawValue]) }
+            XCTAssertTrue(pose.bones.allSatisfy { $0.lengthScale.isFinite && $0.start.x.isFinite && $0.end.z.isFinite })
+        }
+        let avatar=AvatarSceneCoordinator()
+        let renderer=SCNRenderer(device:MTLCreateSystemDefaultDevice(),options:nil)
+        renderer.scene=avatar.scene; renderer.pointOfView=avatar.camera
+        avatar.scene.background.contents=UIColor(hex:0x0E1311)
+        let tile=CGSize(width:300,height:380)
+        let angles:[Double]=[0,45,90,180,270]
+        var sheets:[UIImage]=[]
+        for fraction in [0.0,0.3,0.55,0.75,1.0] {
+            avatar.update(figure:figures[Int(Double(figures.count-1)*fraction)],showBones:true)
+            var tiles:[UIImage]=[]
+            for degrees in angles {
+                let yaw=degrees * .pi/180
+                avatar.camera.position=SCNVector3(Float(sin(yaw)*3.4),AvatarSceneCoordinator.eyeHeight,Float(cos(yaw)*3.4))
+                avatar.camera.look(at:SCNVector3(0,AvatarSceneCoordinator.eyeHeight,0))
+                _=renderer.snapshot(atTime:0,with:tile,antialiasingMode:.multisampling4X)
+                tiles.append(renderer.snapshot(atTime:0,with:tile,antialiasingMode:.multisampling4X))
+            }
+            avatar.camera.position=SCNVector3(0,4.4,0.001)
+            avatar.camera.look(at:SCNVector3(0,0,0))
+            _=renderer.snapshot(atTime:0,with:tile,antialiasingMode:.multisampling4X)
+            tiles.append(renderer.snapshot(atTime:0,with:tile,antialiasingMode:.multisampling4X))
+            sheets.append(UIGraphicsImageRenderer(size:CGSize(width:tile.width*CGFloat(tiles.count),height:tile.height)).image { _ in
+                for (index,image) in tiles.enumerated() { image.draw(in:CGRect(x:tile.width*CGFloat(index),y:0,width:tile.width,height:tile.height)) }
+            })
+        }
+        guard let dir=ProcessInfo.processInfo.environment["COACHME_SCREENSHOT_DIR"],!dir.isEmpty else { return }
+        let all=UIGraphicsImageRenderer(size:CGSize(width:tile.width*CGFloat(angles.count+1),height:tile.height*CGFloat(sheets.count))).image { _ in
+            for (index,sheet) in sheets.enumerated() { sheet.draw(at:CGPoint(x:0,y:tile.height*CGFloat(index))) }
+        }
+        try XCTUnwrap(all.pngData()).write(to:URL(fileURLWithPath:dir).appendingPathComponent("avatar_turn.png"))
+    }
+
     private static func frame(yaw:Double) -> PoseFrame {
         var marks=Array(repeating:Landmark(0,0,0,visibility:0,presence:0),count:33)
         for (joint,p) in GolfAvatarPose.rest {

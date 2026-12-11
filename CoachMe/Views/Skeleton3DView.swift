@@ -50,6 +50,8 @@ struct AvatarSceneView: UIViewRepresentable {
     /// The whole swing and the picture's width / height: with both, every joint is drawn where the camera saw it.
     var sequence: [PoseFrame] = []
     var aspect: Double?
+    /// A figure measured from two cameras. Drawn instead of `frame`; it is true from every side.
+    var figure: TwoViewFigure?
 
     func makeCoordinator() -> AvatarSceneCoordinator { AvatarSceneCoordinator() }
     func makeUIView(context:Context) -> SCNView {
@@ -71,7 +73,9 @@ struct AvatarSceneView: UIViewRepresentable {
     }
     func updateUIView(_ view:SCNView,context:Context) {
         context.coordinator.align(to:sequence,aspect:aspect)
-        context.coordinator.update(frame:frame,showBones:showBones)
+        view.allowsCameraControl=orbit
+        if let figure { context.coordinator.update(figure:figure,showBones:showBones) }
+        else { context.coordinator.update(frame:frame,showBones:showBones) }
         if context.coordinator.lastReset != reset {
             context.coordinator.lastReset=reset
             context.coordinator.camera.position=SCNVector3(Float(sin(angle)*3.4),AvatarSceneCoordinator.eyeHeight,Float(cos(angle)*3.4))
@@ -98,6 +102,7 @@ final class AvatarSceneCoordinator {
     private var hadFrame=false
     private(set) var fit:GolfAvatarFit?
     private var drawnFit:GolfAvatarFit?
+    private var drawnFigure:TwoViewFigure?
     private var aligned:(count:Int,first:Double?,last:Double?,aspect:Double?)=(0,nil,nil,nil)
     /// Level with the golfer, like the filming camera: no downward tilt between the figure and the video.
     static let eyeHeight:Float=1.0
@@ -254,12 +259,26 @@ final class AvatarSceneCoordinator {
         internalRoot.isHidden = !showBones
         skin?.transparency = showBones ? 0.42 : 1
         standardClub.isHidden = frame != nil
+        if drawnFigure != nil { drawnFigure=nil; initialized=false }
         guard !initialized || frame?.timestampSeconds != previousTimestamp || hadFrame != (frame != nil) || drawnFit != fit else{return}
         initialized=true
         previousTimestamp=frame?.timestampSeconds; hadFrame=frame != nil; drawnFit=fit
         let pose=GolfAvatarPose(frame:frame,fit:fit)
         SCNTransaction.begin(); SCNTransaction.animationDuration=0
         for (index,bone) in pose.bones.enumerated() {
+            boneNodes[index].simdTransform=Self.posed(bone)
+            innerBones[index].simdTransform=Self.posed(bone)
+        }
+        SCNTransaction.commit()
+    }
+    func update(figure:TwoViewFigure,showBones:Bool) {
+        internalRoot.isHidden = !showBones
+        skin?.transparency = showBones ? 0.42 : 1
+        standardClub.isHidden=true
+        guard drawnFigure != figure else { return }
+        drawnFigure=figure; initialized=false
+        SCNTransaction.begin(); SCNTransaction.animationDuration=0
+        for (index,bone) in GolfAvatarPose(figure:figure).bones.enumerated() {
             boneNodes[index].simdTransform=Self.posed(bone)
             innerBones[index].simdTransform=Self.posed(bone)
         }

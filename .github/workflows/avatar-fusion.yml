@@ -1,0 +1,72 @@
+# 双机位 3D 合成（tools/avatar/fuse.py）：GolfDB 里同一球手的正面和沿目标线各一段，合成后从四个角度画骨架。
+# 只输出骨架图和数值，不输出任何视频画面。GolfDB 视频只在运行时下载、走缓存，不提交、不上传。
+name: 双机位 3D 合成
+
+on:
+  push:
+    paths:
+      - tools/avatar/fuse.py
+      - .github/workflows/avatar-fusion.yml
+  workflow_dispatch:
+    inputs:
+      pairs:
+        description: 取几位球手
+        default: "8"
+
+permissions:
+  contents: write   # 只用来把骨架图推到 ci-screenshots 分支
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  fuse:
+    name: 合成 + 骨架图
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: GolfDB（缓存）
+        uses: actions/cache@v4
+        with:
+          path: golfdb
+          key: golfdb-videos160-v1-${{ runner.os }}
+      - name: 下载 GolfDB（缓存未命中时；只在本次运行里用，不上传）
+        run: |
+          if [ ! -f golfdb/data/golfDB.pkl ]; then
+            pip3 install --quiet gdown
+            mkdir -p golfdb/data
+            python3 -m gdown 1uBwRxFxW04EqG87VCoX3l6vXeV5T5JYJ -O golfdb/videos_160.zip
+            unzip -q golfdb/videos_160.zip -d golfdb/data/
+            rm golfdb/videos_160.zip
+            curl -fsSL -o golfdb/data/golfDB.pkl https://raw.githubusercontent.com/wmcnally/golfdb/master/data/golfDB.pkl
+          fi
+      - name: 合成
+        run: |
+          sudo apt-get update -q && sudo apt-get install -y -q libegl1 libgles2 libgl1
+          pip install --quiet mediapipe opencv-python-headless numpy pandas
+          bash tools/download-model.sh heavy
+          python tools/avatar/fuse.py selftest
+          python tools/avatar/fuse.py golfdb golfdb/data fusion "${{ github.event.inputs.pairs || '8' }}" | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: 骨架图推到 ci-screenshots 分支
+        if: hashFiles('fusion/*.png') != ''
+        env:
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          set -e
+          DIR="${REF_NAME//\//-}-fusion"
+          git config --global user.name "github-actions[bot]"
+          git config --global user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          rm -rf "$RUNNER_TEMP/shots" && mkdir -p "$RUNNER_TEMP/shots" && cd "$RUNNER_TEMP/shots"
+          git init -q
+          git remote add origin "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git"
+          if git fetch -q --depth 1 origin ci-screenshots; then git checkout -q -b ci-screenshots FETCH_HEAD; else git checkout -q --orphan ci-screenshots; fi
+          rm -rf "$DIR" && mkdir -p "$DIR"
+          cp "$GITHUB_WORKSPACE"/fusion/*.png "$GITHUB_WORKSPACE"/fusion/*.json "$DIR/"
+          git add -A "$DIR"
+          git commit -q -m "fusion: $REF_NAME ${GITHUB_SHA:0:7}" || true
+          git push -q origin ci-screenshots

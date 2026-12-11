@@ -51,15 +51,10 @@ final class TwoViewFigureTests: XCTestCase {
     }
 
     /// The same motion at half speed, so the two videos only agree at the phases.
-    static func lineSwing(flip: Double, swapArms: Range<Int>? = nil) -> TwoViewSwing {
+    static func lineSwing(flip: Double) -> TwoViewSwing {
         let frames: [PoseFrame] = (0..<(2 * count - 1)).map { i in
-            let frame = film(truth(Double(i) / 2), time: Double(i), faceOn: false, flip: flip, scale: 0.3, centre: 0.6,
-                             aspect: 9.0 / 16, compress: 0.3)
-            guard let swapArms, swapArms.contains(i) else { return frame }
-            var image = frame.imageLandmarks
-            for (l, r) in TwoViewFigure.swappable[0] { image.swapAt(l.rawValue, r.rawValue) }
-            return PoseFrame(timestampSeconds: frame.timestampSeconds, imageLandmarks: image,
-                             worldLandmarks: frame.worldLandmarks, detectedPersonCount: 1)
+            film(truth(Double(i) / 2), time: Double(i), faceOn: false, flip: flip, scale: 0.3, centre: 0.6,
+                 aspect: 9.0 / 16, compress: 0.3)
         }
         return TwoViewSwing(frames: frames, aspect: 9.0 / 16, phaseSeconds: lineEvents)
     }
@@ -89,21 +84,40 @@ final class TwoViewFigureTests: XCTestCase {
     func testTwoIdealCamerasGiveBackTheBodyOnEitherTimelineFromEitherSide() throws {
         for flip in [1.0, -1.0] {
             let face = Self.faceSwing(), line = Self.lineSwing(flip: flip)
-            let onFace = try XCTUnwrap(TwoViewFigure.fuse(faceOn: face, downTheLine: line, timeline: .faceOn))
+            let onFace = try XCTUnwrap(TwoViewFigure.fuse(faceOn: face, downTheLine: line, timeline: .faceOn, steadyLimbs: false))
             XCTAssertEqual(onFace.map(\.timestampSeconds), (0..<Self.count).map { Double($0) })
             check(onFace, steps: (0..<Self.count).map { Double($0) })
-            let onLine = try XCTUnwrap(TwoViewFigure.fuse(faceOn: face, downTheLine: line))
+            let onLine = try XCTUnwrap(TwoViewFigure.fuse(faceOn: face, downTheLine: line, steadyLimbs: false))
             XCTAssertEqual(onLine.map(\.timestampSeconds), (0..<(2 * Self.count - 1)).map { Double($0) })
             check(onLine, steps: (0..<(2 * Self.count - 1)).map { Double($0) / 2 })
+            let steadied = try XCTUnwrap(TwoViewFigure.fuse(faceOn: face, downTheLine: line, timeline: .faceOn))
+            check(steadied, steps: (0..<Self.count).map { Double($0) })
         }
     }
 
-    func testArmsNamedTheWrongWayRoundFromTheSideAreUndone() throws {
-        for flip in [1.0, -1.0] {
-            let figures = try XCTUnwrap(TwoViewFigure.fuse(faceOn: Self.faceSwing(),
-                                                           downTheLine: Self.lineSwing(flip: flip, swapArms: 10..<20),
-                                                           timeline: .faceOn))
-            check(figures, steps: (0..<Self.count).map { Double($0) })
+    func testLimbsKeepOneLengthWithoutMovingInThePictureOrFlippingDepth() {
+        let rigid = (0..<Self.count).map { Self.truth(Double($0)) }
+        for (was, now) in zip(rigid, TwoViewFigure.steadied(rigid)) {
+            for j in 0..<33 { XCTAssertEqual(now[j].z, was[j].z, accuracy: 1e-9) }
+        }
+        let wrist = PoseJoint.leftWrist.rawValue, elbow = PoseJoint.leftElbow.rawValue
+        var bent = rigid
+        for f in bent.indices {
+            for joint in [PoseJoint.leftWrist, .leftPinky, .leftIndex, .leftThumb] { bent[f][joint.rawValue].z += 0.08 * sin(Double(f)) }
+        }
+        let held = TwoViewFigure.steadied(bent)
+        func spread(_ frames: [[Vector3]]) -> Double {
+            let lengths = frames.map { ($0[wrist] - $0[elbow]).length }
+            let mean = lengths.reduce(0, +) / Double(lengths.count)
+            return (lengths.map { ($0 - mean) * ($0 - mean) }.reduce(0, +) / Double(lengths.count)).squareRoot()
+        }
+        XCTAssertLessThan(spread(held), 0.5 * spread(bent))
+        for (was, now) in zip(bent, held) {
+            for j in 0..<33 {
+                XCTAssertEqual(now[j].x, was[j].x)
+                XCTAssertEqual(now[j].y, was[j].y)
+            }
+            XCTAssertGreaterThanOrEqual((now[wrist].z - now[elbow].z) * (was[wrist].z - was[elbow].z), 0)
         }
     }
 

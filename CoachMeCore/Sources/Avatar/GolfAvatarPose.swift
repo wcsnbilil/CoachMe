@@ -25,6 +25,28 @@ public struct GolfAvatarPose: Sendable {
     private init(joints:[PoseJoint:Vector3]) {
         self.joints=joints; estimated=Set(joints.keys); hasObservation=false; constrained=false
     }
+    private init(joints:[PoseJoint:Vector3],estimated:Set<PoseJoint>) {
+        self.joints=joints; self.estimated=estimated; hasObservation=true; constrained=false
+    }
+    static let detail:[PoseJoint]=[.leftEar,.rightEar,.leftIndex,.rightIndex,.leftHeel,.rightHeel,.leftFootIndex,.rightFootIndex]
+
+    /// Every joint stands exactly where the camera saw it (image x and y); only its depth is the
+    /// model's estimate. Without a fit, or when a joint is missing, falls back to `init(frame:)`.
+    public init(frame: PoseFrame?, fit: GolfAvatarFit?) {
+        guard let fit, let frame, frame.detectedPersonCount == 1 else { self=GolfAvatarPose(frame:frame); return }
+        var points:[PoseJoint:Vector3]=[:]
+        var inferred=Set<PoseJoint>()
+        for joint in Array(Self.rest.keys)+Self.detail {
+            guard let image=GolfAvatarFit.finite(frame.imageLandmark(joint)),let world=GolfAvatarFit.finite(frame.worldLandmark(joint)) else { continue }
+            points[joint]=fit.point(image:image,depth:world.z)
+            if (frame.imageLandmark(joint)?.visibility ?? 1) < 0.5 { inferred.insert(joint) }
+        }
+        guard Self.rest.keys.allSatisfy({ points[$0] != nil }),
+              let ls=points[.leftShoulder],let rs=points[.rightShoulder],let lh=points[.leftHip],let rh=points[.rightHip],
+              (rh-lh).length > 0.02,let across=(rs-ls).normalized(),let up=((ls+rs)/2-(lh+rh)/2).normalized(),
+              (rs-ls).length > 0.02,((ls+rs)/2-(lh+rh)/2).length > 0.05,up.cross(across).length > 0.1 else { self=GolfAvatarPose(frame:frame); return }
+        self=GolfAvatarPose(joints:points,estimated:inferred)
+    }
     /// Separated hands for skin binding: the standard golf pose is an animation of this mesh.
     public static var bindPose: GolfAvatarPose {
         var p=GolfAvatarPose(frame:nil).joints
@@ -119,7 +141,12 @@ public struct GolfAvatarBone: Sendable {
     public let start: Vector3
     public let end: Vector3
     public let across: Vector3?
-    public init(_ name: String,_ start: Vector3,_ end: Vector3, across: Vector3? = nil) { self.name=name; self.start=start; self.end=end; self.across=across }
+    /// This bone's length and width relative to the template the skin was bound to.
+    public let lengthScale: Double
+    public let widthScale: Double
+    public init(_ name: String,_ start: Vector3,_ end: Vector3, across: Vector3? = nil, lengthScale: Double = 1, widthScale: Double = 1) {
+        self.name=name; self.start=start; self.end=end; self.across=across; self.lengthScale=lengthScale; self.widthScale=widthScale
+    }
 }
 public extension GolfAvatarPose {
     var bones: [GolfAvatarBone] {
@@ -129,17 +156,32 @@ public extension GolfAvatarPose {
         let up = (shoulders-hips).normalized()!
         let across = (p[.rightShoulder]!-p[.leftShoulder]!).normalized()!
         let forward = up.cross(across).normalized()!
-        var result = [GolfAvatarBone("pelvis",hips-up*0.08,hips+up*0.15,across:(p[.rightHip]!-p[.leftHip]!).normalized()),
-                      GolfAvatarBone("spine",hips,shoulders,across:across),
-                      GolfAvatarBone("head",shoulders+up*0.07,p[.nose]!+up*0.11,across:across)]
+        let hipLine = p[.rightHip]!-p[.leftHip]!
+        let hipAcross = hipLine.normalized()
+        func scale(_ actual: Double,_ template: Double) -> Double { min(1.4,max(0.25,actual/template)) }
+        let neck = shoulders+up*0.07
+        var head = GolfAvatarBone("head",neck,p[.nose]!+up*0.11,across:across)
+        if let le=p[.leftEar],let re=p[.rightEar],let axis=((le+re)/2-neck).normalized(),let ears=(re-le).normalized() {
+            head = GolfAvatarBone("head",neck,neck+axis*0.262,across:ears)
+        }
+        var result = [GolfAvatarBone("pelvis",hips-up*0.08,hips+up*0.15,across:hipAcross,widthScale:scale(hipLine.length,0.30)),
+                      GolfAvatarBone("spine",hips,shoulders,across:across,lengthScale:scale((shoulders-hips).length,0.50),
+                                     widthScale:scale((p[.rightShoulder]!-p[.leftShoulder]!).length,0.44)),
+                      head]
         for side in [BodySide.left,.right] {
             let name = side.rawValue
             let shoulder=p[.shoulder(side)]!,elbow=p[.elbow(side)]!,wrist=p[.wrist(side)]!
             let hip=p[.hip(side)]!,knee=p[.knee(side)]!,ankle=p[.ankle(side)]!
-            result += [GolfAvatarBone(name+"UpperArm",shoulder,elbow,across:across),GolfAvatarBone(name+"Forearm",elbow,wrist,across:across),
-                       GolfAvatarBone(name+"Hand",wrist,wrist+(wrist-elbow).normalized()!*0.085,across:across),
-                       GolfAvatarBone(name+"Thigh",hip,knee,across:(p[.rightHip]!-p[.leftHip]!).normalized()),GolfAvatarBone(name+"Shin",knee,ankle,across:(p[.rightHip]!-p[.leftHip]!).normalized()),
-                       GolfAvatarBone(name+"Foot",ankle,ankle+forward*0.18-Vector3(0,0.025,0),across:(p[.rightHip]!-p[.leftHip]!).normalized())]
+            let palm = (p[side == .left ? PoseJoint.leftIndex : PoseJoint.rightIndex].flatMap { ($0-wrist).normalized() }) ?? (wrist-elbow).normalized() ?? up
+            var toes = forward
+            if let heel=p[side == .left ? PoseJoint.leftHeel : PoseJoint.rightHeel],let tip=p[side == .left ? PoseJoint.leftFootIndex : PoseJoint.rightFootIndex],
+               let along=(tip-heel).normalized() { toes = along }
+            result += [GolfAvatarBone(name+"UpperArm",shoulder,elbow,across:across,lengthScale:scale((elbow-shoulder).length,0.30)),
+                       GolfAvatarBone(name+"Forearm",elbow,wrist,across:across,lengthScale:scale((wrist-elbow).length,0.26)),
+                       GolfAvatarBone(name+"Hand",wrist,wrist+palm*0.085,across:across),
+                       GolfAvatarBone(name+"Thigh",hip,knee,across:hipAcross,lengthScale:scale((knee-hip).length,0.43)),
+                       GolfAvatarBone(name+"Shin",knee,ankle,across:hipAcross,lengthScale:scale((ankle-knee).length,0.43)),
+                       GolfAvatarBone(name+"Foot",ankle,ankle+toes*0.18-Vector3(0,0.025,0),across:hipAcross)]
         }
         return result
     }

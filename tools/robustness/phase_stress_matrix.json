@@ -86,23 +86,7 @@
   },
   {
    "view": "down-the-line",
-   "condition": "small_motion"
-  },
-  {
-   "view": "down-the-line",
-   "condition": "tiny_motion"
-  },
-  {
-   "view": "down-the-line",
-   "condition": "portrait_motion"
-  },
-  {
-   "view": "down-the-line",
    "condition": "small_fps10"
-  },
-  {
-   "view": "down-the-line",
-   "condition": "small_fps10_motion"
   },
   {
    "view": "down-the-line",
@@ -140,22 +124,6 @@
  "run": [
   {
    "view": "down-the-line",
-   "condition": "small_motion2"
-  },
-  {
-   "view": "down-the-line",
-   "condition": "tiny_motion2"
-  },
-  {
-   "view": "down-the-line",
-   "condition": "portrait_motion2"
-  },
-  {
-   "view": "down-the-line",
-   "condition": "small_fps10_motion2"
-  },
-  {
-   "view": "other",
    "condition": "small_motion2"
   }
  ]

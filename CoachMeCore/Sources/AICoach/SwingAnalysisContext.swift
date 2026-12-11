@@ -200,6 +200,18 @@ public struct SwingAnalysisContext: Sendable, Codable, Equatable {
         return copy
     }
 
+    /// The same context pointed at another phase and frame; every other field is kept.
+    public func withSelection(phase: SwingPhase?, timestampSeconds: Double?) -> SwingAnalysisContext {
+        var copy = SwingAnalysisContext(
+            swingID: swingID, analysisVersion: analysisVersion, handedness: handedness,
+            club: club, cameraView: cameraView, markedPhases: markedPhases,
+            selectedPhase: phase, selectedTimestampSeconds: timestampSeconds,
+            readings: readings, quality: quality, comparison: comparison)
+        copy.analysisDetails = analysisDetails
+        copy.downswingPath = downswingPath
+        return copy
+    }
+
     public struct ComparisonSummary: Sendable, Codable, Equatable {
         public let otherSwingID: UUID
         /// Phases present in both swings — the comparison is aligned on these,

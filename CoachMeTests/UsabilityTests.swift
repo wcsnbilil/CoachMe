@@ -90,6 +90,19 @@ final class UsabilityTests: XCTestCase {
         store.discardPendingImport(id:record.id,filename:record.videoFilename)
         XCTAssertTrue(FileManager.default.fileExists(atPath:file.path))
     }
+    @MainActor func testReportRowPrefersTheRuleThatApplies() {
+        let definition = MetricCatalog.definition(for:.shoulderLineRotation)
+        func rule(_ clubs:Set<ClubType>) -> CoachRule {
+            CoachRule(metricID:.shoulderLineRotation,metricDefinitionHash:definition.definitionHash,phases:[.top],side:.bilateral,clubs:clubs)
+        }
+        let driver = RuleFinding(rule:rule([.driver]),definition:definition,phase:.top,timestampSeconds:1,side:nil,
+                                 evaluation:.notApplicable(reason:.clubMismatch))
+        let iron = RuleFinding(rule:rule([.iron]),definition:definition,phase:.top,timestampSeconds:1,side:nil,
+                               evaluation:.inRange(value:80))
+        XCTAssertEqual(ReportView.finding(in:[driver,iron],metric:.shoulderLineRotation,phase:.top,side:nil)?.id,iron.id)
+        XCTAssertEqual(ReportView.finding(in:[driver],metric:.shoulderLineRotation,phase:.top,side:nil)?.id,driver.id)
+        XCTAssertNil(ReportView.finding(in:[iron],metric:.shoulderLineRotation,phase:.impact,side:nil))
+    }
     @MainActor func testUnreadableLibraryIsNeverOverwrittenOrPruned() throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at:root) }

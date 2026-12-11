@@ -200,6 +200,8 @@ final class WorkbenchModel {
                             && $0.views.contains(swing.cameraView)
                             && $0.clubs.contains(swing.club)
                             && $0.side.resolve(handedness: swing.handedness) == side
+                            && $0.metricDefinitionHash == definition.definitionHash
+                            && definition.applicableViews.contains(swing.cameraView)
                     }
                     readings.append(.init(
                         metricID: id,
@@ -252,7 +254,10 @@ final class WorkbenchModel {
             quality: quality,
             comparison: nil)
         result.analysisDetails = analysisDetails()
-        let applicableRules = rules.filter { $0.isEnabled && $0.clubs.contains(swing.club) && $0.views.contains(swing.cameraView) }
+        let applicableRules = rules.filter {
+            $0.isEnabled && $0.clubs.contains(swing.club) && $0.views.contains(swing.cameraView)
+                && $0.metricDefinitionHash == MetricCatalog.definition(for: $0.metricID).definitionHash
+        }
         if let data = try? JSONEncoder().encode(applicableRules) {
             result.analysisDetails = (result.analysisDetails ?? "") + "\n适用教练规则（需按阶段匹配）：" + String(decoding: data, as: UTF8.self)
         }

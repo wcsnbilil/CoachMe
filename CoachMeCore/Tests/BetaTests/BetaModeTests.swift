@@ -267,6 +267,11 @@ final class BetaModeTests: XCTestCase {
         XCTAssertEqual(zh.guideItems.count, 5)
         XCTAssertEqual(en.guideItems.count, 5)
         XCTAssertNotEqual(zh.uncertainty, en.uncertainty)
+        for (z, e) in [(zh.analysisNoFrames, en.analysisNoFrames), (zh.analysisUnsupportedCodec, en.analysisUnsupportedCodec),
+                       (zh.analysisFailedDetail, en.analysisFailedDetail)] {
+            XCTAssertNotEqual(z, e)
+            XCTAssertNil(e.range(of: "\\p{Han}", options: .regularExpression), "英文界面不应出现中文：\(e)")
+        }
         for s in [zh, en] {
             XCTAssertFalse(s.replay3D.isEmpty)
             XCTAssertFalse(s.replay3DNote.contains("°"))

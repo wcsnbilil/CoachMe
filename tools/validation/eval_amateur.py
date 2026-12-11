@@ -126,12 +126,52 @@ def find_video(row: dict, videos: Path) -> Path | None:
     return None
 
 
-def run_pipeline(rows: list[dict], videos: Path, out: Path, calibration: Path | None, backend: str) -> None:
+def app_phases(path: Path, backend: str, pose_model: Path) -> tuple[tuple[int, int, int] | None, str]:
+    """The App's phases: SwingNet on the whole frame, then the person-crop retry (SwingAnalyzer.analyse)."""
+    from fallback_audit import pose_normalised
+    from golfdb_eval import load_model, probabilities
+    from person_crop import estimate, phases_from_probs, read_frames_cropped
+    from run_path import swingnet_phases
+
+    phases = swingnet_phases(path, backend)
+    if phases is not None:
+        return phases, ""
+    crop = estimate(pose_normalised(path, pose_model))
+    if crop is None:
+        return None, "没有识别出挥杆阶段；人物框不稳定或太小，没有做人物增强"
+    phases = phases_from_probs(probabilities(load_model(backend), read_frames_cropped(path, crop)))
+    if phases is None:
+        return None, "人物增强后仍没有识别出挥杆阶段"
+    return tuple(phases), "人物增强候选"
+
+
+ZOOM_NOTE = "自动放大人物后判定（App 没有这一步）"
+
+
+def zoomed(path: Path, backend: str, pose_model: Path):
+    """Golfer too small for the whole-frame pipeline: zoom in (auto_zoom.box) and treat the crop as the clip.
+    -> (cropped frames, fps, phases) or None."""
+    from auto_zoom import box, crop_frames, to_input
+    from golfdb_eval import load_model, probabilities
+    from person_crop import phases_from_probs
+    from run_path import read_video
+
+    frames, fps = read_video(path)
+    crop, _ = box(frames, pose_model) if frames else (None, None)
+    if crop is None:
+        return None
+    frames = crop_frames(frames, crop)
+    phases = phases_from_probs(probabilities(load_model(backend), to_input(frames)))
+    return None if phases is None else (frames, fps, tuple(phases))
+
+
+def run_pipeline(rows: list[dict], videos: Path, out: Path, calibration: Path | None, backend: str,
+                 zoom: bool = True) -> None:
     sys.path.insert(0, str(ROOT / "tools" / "faults"))
     sys.path.insert(0, str(ROOT / "tools" / "benchmark"))
     import numpy as np
     from path_fault import analyze
-    from run_path import pose_landmarks, read_video, swingnet_phases
+    from run_path import pose_landmarks, read_video
 
     model = ROOT / "CoachMe" / "Resources" / "pose_landmarker_heavy.task"
     if not model.exists():
@@ -145,18 +185,26 @@ def run_pipeline(rows: list[dict], videos: Path, out: Path, calibration: Path | 
             row.update(coachme_verdict="", coachme_reason="本地没有视频")
             print(f"{n}/{len(rows)} {row['clip_id']}: 本地没有视频", flush=True)
             continue
-        phases = swingnet_phases(path, backend)
+        phases, note = app_phases(path, backend, model)
+        z = zoomed(path, backend, model) if phases is None and zoom else None
+        if z is not None:
+            frames, fps, phases = z
+            note = ZOOM_NOTE
+            lms = pose_landmarks(frames, fps, model)
+            np.save(cache / f"{row['clip_id']}.zoom.npy", lms)
         if phases is None:
-            r = {"verdict": REFUSED, "reason": "没有识别出挥杆阶段"}
+            r = {"verdict": REFUSED, "reason": note}
         else:
             npy = cache / f"{row['clip_id']}.npy"
-            if npy.exists():
+            if z is None and npy.exists():
                 lms = np.load(npy)
-            else:
+            elif z is None:
                 frames, fps = read_video(path)
                 lms = pose_landmarks(frames, fps, model)
                 np.save(npy, lms)
             r = analyze(lms, *phases, calibration=cal)
+            if note:
+                r["reason"] = "；".join(x for x in (r.get("reason"), note) if x)
         row.update(coachme_verdict=r["verdict"], coachme_offset=r.get("offset", ""),
                    coachme_confidence=r.get("confidence") or "", coachme_reason=r.get("reason", ""))
         print(f"{n}/{len(rows)} {row['clip_id']}: {r['verdict']} {r.get('offset', '')} {r.get('reason', '')}", flush=True)
@@ -173,6 +221,8 @@ def main():
     p.add_argument("--backend", choices=["numpy", "coreml"], default="numpy")
     p.add_argument("--min-confidence", choices=list(CONF_RANK), default="low")
     p.add_argument("--metrics-only", action="store_true")
+    p.add_argument("--no-zoom", action="store_true",
+                   help="App behaviour only: do not zoom in on a golfer too small for the whole-frame pipeline")
     a = p.parse_args()
     if not a.metrics_only and (a.out.resolve().is_relative_to(ROOT) or (a.videos and a.videos.resolve().is_relative_to(ROOT))):
         sys.exit("--out / --videos must be outside the repo: clips and landmarks never get committed")
@@ -183,7 +233,7 @@ def main():
         if not a.videos:
             sys.exit("--videos is required unless --metrics-only")
         a.out.mkdir(parents=True, exist_ok=True)
-        run_pipeline(rows, a.videos, a.out, a.calibration, a.backend)
+        run_pipeline(rows, a.videos, a.out, a.calibration, a.backend, zoom=not a.no_zoom)
         with (a.out / "clips_filled.csv").open("w", encoding="utf-8", newline="") as f:
             w = csv.DictWriter(f, fieldnames=COLUMNS, extrasaction="ignore")
             w.writeheader()

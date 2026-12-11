@@ -1,4 +1,4 @@
-# claude/avatar-rotate @ 39c926b
+# claude/avatar-rotate @ 9618d3d
 
 ## 1_guide_en.png
 <img src="1_guide_en.png" width="300">

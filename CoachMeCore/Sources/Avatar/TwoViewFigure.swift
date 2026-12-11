@@ -83,20 +83,29 @@ public struct TwoViewFigure: Sendable, Equatable {
         return times.indices.map { TwoViewFigure(timestampSeconds: times[$0], joints: joints[$0]) }
     }
 
+    static let steadyWindow = 5
+
     /// Limb bones keep one length through the swing. The two videos are two swings, so a limb's depth can
     /// disagree with its picture from the front; its depth is rescaled (never past half or double, never
-    /// changing sign) towards the length the bone has over the whole swing. x and y stay as filmed.
+    /// changing sign) towards the length the bone has over the whole swing, by a factor that changes gently
+    /// from frame to frame. x and y stay as filmed.
     static func steadied(_ frames: [[Vector3]]) -> [[Vector3]] {
         var frames = frames
         for (from, to, moved) in limbs {
             let lengths: [Double] = frames.map { ($0[to.rawValue] - $0[from.rawValue]).length }
             guard !lengths.isEmpty else { continue }
             let length = median(lengths)
-            for f in frames.indices {
-                let d = frames[f][to.rawValue] - frames[f][from.rawValue]
+            var factors: [Double] = []
+            for frame in frames {
+                let d = frame[to.rawValue] - frame[from.rawValue]
                 let want = max(length * length - d.x * d.x - d.y * d.y, 0).squareRoot()
-                let k = min(2, max(0.5, want / max(abs(d.z), 1e-6)))
-                let shift = d.z * (k - 1)
+                factors.append(min(2, max(0.5, want / max(abs(d.z), 1e-6))))
+            }
+            for f in frames.indices {
+                var k = 0.0
+                for near in (f - steadyWindow / 2)...(f + steadyWindow / 2) { k += factors[min(max(near, 0), factors.count - 1)] }
+                k /= Double(steadyWindow)
+                let shift = (frames[f][to.rawValue].z - frames[f][from.rawValue].z) * (k - 1)
                 for joint in moved { frames[f][joint.rawValue].z += shift }
             }
         }

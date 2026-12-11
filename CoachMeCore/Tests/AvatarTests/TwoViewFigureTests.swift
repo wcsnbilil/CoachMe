@@ -103,7 +103,7 @@ final class TwoViewFigureTests: XCTestCase {
         let wrist = PoseJoint.leftWrist.rawValue, elbow = PoseJoint.leftElbow.rawValue
         var bent = rigid
         for f in bent.indices {
-            for joint in [PoseJoint.leftWrist, .leftPinky, .leftIndex, .leftThumb] { bent[f][joint.rawValue].z += 0.08 * sin(Double(f)) }
+            for joint in [PoseJoint.leftWrist, .leftPinky, .leftIndex, .leftThumb] { bent[f][joint.rawValue].z += 0.08 * sin(Double(f) / 6) }
         }
         let held = TwoViewFigure.steadied(bent)
         func spread(_ frames: [[Vector3]]) -> Double {

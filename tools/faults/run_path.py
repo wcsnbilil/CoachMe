@@ -171,7 +171,8 @@ def main():
 
     results = []
     for n, (name, path, phases, extra) in enumerate(jobs, 1):
-        if not path.exists() or (a.cached_only and not (cache / f"{name}.npy").exists()):
+        npy = cache / (f"{name}.npy" if a.perturb == "none" else f"{name}.{a.perturb}.npy")
+        if not path.exists() or (a.cached_only and not npy.exists()):
             continue
         frames, fps = read_video(path)
         frames, fps = perturb(path, frames, fps, a.perturb)
@@ -179,7 +180,6 @@ def main():
         if phases is None:
             r = {"verdict": "无法判断", "reason": "没有识别出挥杆阶段"}
         else:
-            npy = cache / f"{name}.npy"
             if npy.exists():
                 lms = np.load(npy)
             else:

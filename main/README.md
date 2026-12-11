@@ -1,4 +1,4 @@
-# main @ 77d2961
+# main @ 6a189bd
 
 ## 1_guide_en.png
 <img src="1_guide_en.png" width="300">
@@ -80,6 +80,9 @@
 
 ## avatar_5_dark_solid.png
 <img src="avatar_5_dark_solid.png" width="300">
+
+## avatar_learned.png
+<img src="avatar_learned.png" width="300">
 
 ## avatar_real_1.png
 <img src="avatar_real_1.png" width="300">

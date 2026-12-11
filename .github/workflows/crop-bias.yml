@@ -1,0 +1,62 @@
+# 「人物增强」给的关键帧会不会让外下/内下的 offset 偏（tools/robustness/crop_bias.py）。只量，不改判定。
+# 只上传数值 JSON。GolfDB 视频只在运行时下载、走缓存。
+name: 人物增强偏差
+
+on:
+  push:
+    paths:
+      - tools/robustness/crop_bias.py
+      - .github/workflows/crop-bias.yml
+  workflow_dispatch:
+
+concurrency:
+  group: crop-bias-${{ github.sha }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  run:
+    name: crop_bias（${{ matrix.frame }}）
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    strategy:
+      fail-fast: false
+      matrix:
+        frame: [native, wide]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: GolfDB（缓存）
+        uses: actions/cache@v4
+        with:
+          path: golfdb
+          key: golfdb-videos160-v1-${{ runner.os }}
+      - name: 下载 GolfDB（缓存未命中时；只在本次运行里用，不上传）
+        run: |
+          if [ ! -f golfdb/data/golfDB.pkl ]; then
+            pip3 install --quiet gdown
+            mkdir -p golfdb/data
+            python3 -m gdown 1uBwRxFxW04EqG87VCoX3l6vXeV5T5JYJ -O golfdb/videos_160.zip
+            unzip -q golfdb/videos_160.zip -d golfdb/data/
+            rm golfdb/videos_160.zip
+            curl -fsSL -o golfdb/data/golfDB.pkl https://raw.githubusercontent.com/wmcnally/golfdb/master/data/golfDB.pkl
+          fi
+      - name: 依赖和模型
+        run: |
+          pip install --quiet mediapipe==0.10.21 opencv-python-headless numpy pandas coremltools
+          bash tools/download-model.sh heavy
+      - name: 自检
+        run: python tools/robustness/test_crop_bias.py
+      - name: crop_bias
+        run: |
+          python -W ignore tools/robustness/crop_bias.py --golfdb golfdb/data --frame "${{ matrix.frame }}" --out res | tail -1 | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: crop-bias-${{ matrix.frame }}
+          path: res/
+          retention-days: 14

@@ -57,23 +57,33 @@ def sample(points: np.ndarray, times: np.ndarray, at: np.ndarray) -> np.ndarray:
     return np.stack([np.interp(at, times, flat[:, k]) for k in range(flat.shape[1])], axis=1).reshape(len(at), *points.shape[1:])
 
 
-def fuse(face: dict, line: dict):
+PAIRS = {"arms": [(13, 14), (15, 16), (17, 18), (19, 20), (21, 22)], "legs": [(25, 26), (27, 28), (29, 30), (31, 32)]}
+
+
+def fuse(face: dict, line: dict, master: str = "face", unswap: bool = True):
     """face / line: image (T,33,>=2), world (T,33,3), aspect, times (T), events (phase times, same count).
 
-    Returns (times of the face-on swing between its first and last phase, (T,33,3) metres:
+    Returns (times of the master swing between its first and last phase, (T,33,3) metres:
     x to the face-on picture's right, y up, z towards the face-on camera), or None."""
     ff, lf = fit(face["image"], face["world"], face["aspect"]), fit(line["image"], line["world"], line["aspect"])
     if ff is None or lf is None or len(face["events"]) != len(line["events"]) or len(face["events"]) < 2:
         return None
     fp, lp = metres(face["image"], face["aspect"], ff), metres(line["image"], line["aspect"], lf)
     ft, lt = np.asarray(face["times"], float), np.asarray(line["times"], float)
-    keep = (ft >= face["events"][0]) & (ft <= face["events"][-1]) & np.isfinite(fp).all(axis=(1, 2))
-    good = np.isfinite(lp).all(axis=(1, 2))
-    if keep.sum() < 2 or good.sum() < 2:
+    fgood = np.isfinite(fp).all(axis=(1, 2)) & np.isfinite(face["world"][:, :33, :3]).all(axis=(1, 2))
+    lgood = np.isfinite(lp).all(axis=(1, 2))
+    if fgood.sum() < 2 or lgood.sum() < 2:
         return None
-    times = ft[keep]
-    a = fp[keep]
-    b = sample(lp[good], lt[good], warp(face["events"], line["events"], times))
+    mine, other = (face, line) if master == "face" else (line, face)
+    mt = np.asarray(mine["times"], float)
+    times = mt[(mt >= mine["events"][0]) & (mt <= mine["events"][-1])]
+    if len(times) < 2:
+        return None
+    at_face = times if master == "face" else warp(line["events"], face["events"], times)
+    at_line = times if master == "line" else warp(face["events"], line["events"], times)
+    a = sample(fp[fgood], ft[fgood], at_face)
+    guess = -sample(face["world"][fgood][:, :33, 2], ft[fgood], at_face)
+    b = sample(lp[lgood], lt[lgood], at_line)
     # Both cameras are level, so heights agree: use them to put the two pictures on one scale.
     height = lambda p: (p[:, [11, 12], 1].mean(axis=1) - p[:, [27, 28], 1].mean(axis=1))
     ratio = float(np.median(height(a) / np.maximum(height(b), 1e-6)))
@@ -82,7 +92,19 @@ def fuse(face: dict, line: dict):
     toes = float(np.mean(b[:, [31, 32], 0] - b[:, [29, 30], 0]))
     sign = 1.0 if toes >= 0 else -1.0
     depth = sign * (b[:, :, 0] - np.median(b[:, [23, 24], 0].mean(axis=1)))
-    return times, np.stack([a[:, :, 0], (a[:, :, 1] + b[:, :, 1]) / 2, depth], axis=-1)
+    height_line = b[:, :, 1].copy()
+    if unswap:
+        # Filmed from the side the two arms (or legs) overlap and the detector can name them the wrong
+        # way round. The face-on swing's own rough depth says which one is nearer its camera.
+        for pairs in PAIRS.values():
+            vote = sum((depth[:, l] - depth[:, r]) * (guess[:, l] - guess[:, r]) for l, r in pairs)
+            padded = np.pad(vote, 2, mode="edge")
+            steady = np.array([np.median(padded[i:i + 5]) for i in range(len(vote))])
+            for l, r in pairs:
+                flip = steady < 0
+                depth[flip, l], depth[flip, r] = depth[flip, r], depth[flip, l].copy()
+                height_line[flip, l], height_line[flip, r] = height_line[flip, r], height_line[flip, l].copy()
+    return times, np.stack([a[:, :, 0], (a[:, :, 1] + height_line) / 2, depth], axis=-1)
 
 
 # ---- evaluation on GolfDB ---------------------------------------------------------------------
@@ -173,14 +195,19 @@ def golfdb(root: Path, out: Path, pairs: int):
                 print(f"{player} {club}: no fusion (pose missing)")
                 continue
             times, points = fused
-            lengths = {n: np.linalg.norm(points[:, i] - points[:, j], axis=1) for n, (i, j) in
-                       dict(upperArmL=(11, 13), forearmL=(13, 15), upperArmR=(12, 14), forearmR=(14, 16), thighL=(23, 25),
-                            shinL=(25, 27), thighR=(24, 26), shinR=(26, 28), shoulders=(11, 12), hips=(23, 24)).items()}
-            cv = {n: float(v.std() / v.mean()) for n, v in lengths.items()}
+
+            def spread(p):
+                names = dict(upperArmL=(11, 13), forearmL=(13, 15), upperArmR=(12, 14), forearmR=(14, 16), thighL=(23, 25),
+                             shinL=(25, 27), thighR=(24, 26), shinR=(26, 28), shoulders=(11, 12), hips=(23, 24))
+                cv = [float(v.std() / v.mean()) for v in (np.linalg.norm(p[:, i] - p[:, j], axis=1) for i, j in names.values())]
+                return float(np.mean(cv)), max(cv)
+
+            plain = spread(fuse(views[0], views[1], unswap=False)[1])
+            fixed = spread(points)
             feet = float(np.linalg.norm(points[:, 27] - points[:, 28], axis=1).std())
             wrists = float(np.median(np.linalg.norm(points[:, 15] - points[:, 16], axis=1)))
-            print(f"{player} {club}: face-on {fa.id}, down-the-line {li.id}; bone length CV mean {np.mean(list(cv.values())):.3f} "
-                  f"max {max(cv.values()):.3f}; stance sd {feet:.3f} m; wrists apart {wrists:.3f} m (median)")
+            print(f"{player} {club}: face-on {fa.id}, down-the-line {li.id}; bone length CV mean {fixed[0]:.3f} max {fixed[1]:.3f} "
+                  f"(without left/right check {plain[0]:.3f} / {plain[1]:.3f}); stance sd {feet:.3f} m; wrists apart {wrists:.3f} m (median)")
             sheet = []
             for e in views[0]["events"]:
                 k = int(np.argmin(np.abs(times - e)))
@@ -221,7 +248,19 @@ def selftest():
         slow = np.linspace(0, T - 1, 2 * T - 1)
         line = film(sample(truth, np.arange(T, dtype=float), slow), 0, flip, 0.3, 0.6, 9 / 16, 0.3)
         line.update(times=np.arange(2 * T - 1, dtype=float), events=[0, 26, 52, 78])
-        times, points = fuse(face, line)
+        for master in ("face", "line"):
+            times, points = fuse(face, line, master=master)
+            truth_at = truth if master == "face" else sample(truth, np.arange(T, dtype=float), slow)
+            hips_x = np.median(truth_at[:, [23, 24], 0].mean(axis=1))
+            hips_z = np.median(truth_at[:, [23, 24], 2].mean(axis=1))
+            expected = truth_at - np.array([hips_x, 0, hips_z])
+            expected[:, :, 1] -= truth[:, FEET, 1].min()
+            assert np.abs(points - expected).max() < 1e-6, (master, np.abs(points - expected).max())
+        swapped = dict(line)
+        swapped["image"] = line["image"].copy()
+        for l, r in PAIRS["arms"]:
+            swapped["image"][10:20, [l, r]] = line["image"][10:20, [r, l]]
+        times, points = fuse(face, swapped)
         hips_x = np.median(truth[:, [23, 24], 0].mean(axis=1))
         hips_z = np.median(truth[:, [23, 24], 2].mean(axis=1))
         expected = truth - np.array([hips_x, 0, hips_z])

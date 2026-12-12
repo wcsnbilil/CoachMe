@@ -1,4 +1,4 @@
-# claude/avatar-grip @ 0f946be
+# claude/avatar-grip @ 5726df2
 
 ## 1_guide_en.png
 <img src="1_guide_en.png" width="300">

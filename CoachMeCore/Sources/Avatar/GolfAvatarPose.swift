@@ -42,7 +42,10 @@ public struct GolfAvatarPose: Sendable {
             if (frame.imageLandmark(joint)?.visibility ?? 1) < 0.5 { inferred.insert(joint) }
         }
         guard Self.drawable(points) else { self=GolfAvatarPose(frame:frame); return }
-        self=GolfAvatarPose(joints:points,estimated:inferred)
+        let held=GolfGrip.held(points,leftTrust:frame.imageLandmark(.leftWrist)?.visibility ?? 1,
+                               rightTrust:frame.imageLandmark(.rightWrist)?.visibility ?? 1)
+        for joint in [PoseJoint.leftElbow,.leftWrist,.rightElbow,.rightWrist] where held[joint] != points[joint] { inferred.insert(joint) }
+        self=GolfAvatarPose(joints:held,estimated:inferred)
     }
     /// A figure measured from two cameras: every joint stands where it was measured, in all three directions.
     public init(figure: TwoViewFigure?) {
@@ -53,7 +56,8 @@ public struct GolfAvatarPose: Sendable {
             if p.x.isFinite,p.y.isFinite,p.z.isFinite { points[joint]=p }
         }
         guard Self.drawable(points) else { self=GolfAvatarPose(frame:nil); return }
-        self=GolfAvatarPose(joints:points,estimated:[])
+        let held=GolfGrip.held(points)
+        self=GolfAvatarPose(joints:held,estimated:Set([PoseJoint.leftElbow,.leftWrist,.rightElbow,.rightWrist].filter { held[$0] != points[$0] }))
     }
     private static func drawable(_ points:[PoseJoint:Vector3]) -> Bool {
         guard Self.rest.keys.allSatisfy({ points[$0] != nil }),
@@ -144,7 +148,7 @@ public struct GolfAvatarPose: Sendable {
         points[.nose] = shoulderCenter+torsoUp*0.22+forward*0.04
         let floor = min(points[.leftAnkle]!.y,points[.rightAnkle]!.y)-0.10
         for key in Array(points.keys) { points[key]!.y -= floor }
-        joints = points
+        joints = GolfGrip.held(points)
         estimated = inferred
         hasObservation = observed
         constrained = limited

@@ -123,7 +123,8 @@ final class AvatarRenderingTests:XCTestCase {
         let fit=try XCTUnwrap(GolfAvatarFit(frames:display,aspect:Double(picture.width/picture.height)))
         for frame in display {
             let pose=GolfAvatarPose(frame:frame,fit:fit)
-            for joint in [PoseJoint.leftWrist,.rightWrist,.leftElbow,.rightElbow,.leftKnee,.rightAnkle] {
+            XCTAssertLessThanOrEqual((pose.joints[.leftWrist]!-pose.joints[.rightWrist]!).length,GolfGrip.widest+1e-9)
+            for joint in [PoseJoint.leftWrist,.rightWrist,.leftElbow,.rightElbow,.leftKnee,.rightAnkle] where !held(joint,pose) {
                 let seen=try XCTUnwrap(frame.imageLandmark(joint)).position
                 let placed=try XCTUnwrap(pose.joints[joint])
                 let drawn=fit.image(of:placed)
@@ -175,7 +176,8 @@ final class AvatarRenderingTests:XCTestCase {
         for figure in figures {
             let pose=GolfAvatarPose(figure:figure)
             XCTAssertTrue(pose.hasObservation,"\(figure.timestampSeconds)")
-            for joint in GolfAvatarPose.rest.keys { XCTAssertEqual(pose.joints[joint],figure.joints[joint.rawValue]) }
+            for joint in GolfAvatarPose.rest.keys where !held(joint,pose) { XCTAssertEqual(pose.joints[joint],figure.joints[joint.rawValue]) }
+            XCTAssertLessThanOrEqual((pose.joints[.leftWrist]!-pose.joints[.rightWrist]!).length,GolfGrip.widest+1e-9)
             XCTAssertTrue(pose.bones.allSatisfy { $0.lengthScale.isFinite && $0.start.x.isFinite && $0.end.z.isFinite })
         }
         let avatar=AvatarSceneCoordinator()
@@ -283,5 +285,9 @@ final class AvatarRenderingTests:XCTestCase {
             marks[joint.rawValue]=Landmark(x,-(p.y-0.96),-z,visibility:1,presence:1)
         }
         return PoseFrame(timestampSeconds:yaw+1,imageLandmarks:[],worldLandmarks:marks,detectedPersonCount:1)
+    }
+    /// An arm joint the grip moved to keep both hands on the club.
+    private func held(_ joint:PoseJoint,_ pose:GolfAvatarPose) -> Bool {
+        [PoseJoint.leftElbow,.leftWrist,.rightElbow,.rightWrist].contains(joint) && pose.estimated.contains(joint)
     }
 }

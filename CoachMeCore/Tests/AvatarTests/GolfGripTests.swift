@@ -25,7 +25,9 @@ final class GolfGripTests: XCTestCase {
     }
 
     func testTheSeenHandHoldsTheGripWhereItWas() {
-        let before = Self.apart()
+        var before = Self.apart()
+        before[.leftElbow] = Vector3(0.22, 1.15, 0.32); before[.leftWrist] = Vector3(0.05, 1.00, 0.40)
+        before[.rightElbow] = Vector3(-0.25, 1.05, 0.30)
         let after = GolfGrip.held(before, leftTrust: 1, rightTrust: 0)
         let grip = (after[.leftWrist]! + after[.rightWrist]!) / 2
         XCTAssertLessThan((grip - before[.leftWrist]!).length, GolfGrip.widest)

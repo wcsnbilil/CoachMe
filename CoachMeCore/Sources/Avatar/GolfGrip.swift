@@ -16,11 +16,10 @@ public enum GolfGrip {
         let along = between.normalized() ?? Vector3(-1, 0, 0)
         let wl = max(leftTrust, 0.05), wr = max(rightTrust, 0.05)
         var grip = (lw * wl + rw * wr) / (wl + wr)
-        let leftReach = (le - ls).length + (lw - le).length
-        let rightReach = (re - rs).length + (rw - re).length
-        for _ in 0..<20 {
-            grip = within(grip, of: ls, reach: leftReach - widest / 2)
-            grip = within(grip, of: rs, reach: rightReach - widest / 2)
+        let lu = (le - ls).length, lf = (lw - le).length, ru = (re - rs).length, rf = (rw - re).length
+        for _ in 0..<40 {
+            grip = within(grip, of: ls, nearest: abs(lu - lf) + widest / 2, farthest: lu + lf - widest / 2, away: along * -1)
+            grip = within(grip, of: rs, nearest: abs(ru - rf) + widest / 2, farthest: ru + rf - widest / 2, away: along)
         }
         var out = points
         reach(&out, side: .left, to: grip - along * (widest / 2))
@@ -28,10 +27,12 @@ public enum GolfGrip {
         return out
     }
 
-    static func within(_ p: Vector3, of centre: Vector3, reach: Double) -> Vector3 {
+    /// The nearest point to `p` that a hand on this shoulder can reach.
+    static func within(_ p: Vector3, of centre: Vector3, nearest: Double, farthest: Double, away: Vector3) -> Vector3 {
         let d = p - centre
-        guard d.length > reach, let n = d.normalized() else { return p }
-        return centre + n * max(reach, 0)
+        let n = d.normalized() ?? away
+        let length = min(max(d.length, nearest), max(farthest, nearest))
+        return centre + n * length
     }
 
     /// Two-bone reach: the wrist goes to `target` (or as near as the arm allows), the elbow stays on the

@@ -145,9 +145,10 @@ final class TwoViewFigureTests: XCTestCase {
         for figure in figures {
             let pose = GolfAvatarPose(figure: figure)
             XCTAssertTrue(pose.hasObservation)
-            XCTAssertTrue(pose.estimated.isEmpty)
+            XCTAssertTrue(pose.estimated.isSubset(of: [.leftElbow, .leftWrist, .rightElbow, .rightWrist]))
             XCTAssertEqual(pose.bones.count, 15)
-            for joint in GolfAvatarPose.rest.keys { XCTAssertEqual(pose.joints[joint], figure.joints[joint.rawValue]) }
+            for joint in GolfAvatarPose.rest.keys where !pose.estimated.contains(joint) { XCTAssertEqual(pose.joints[joint], figure.joints[joint.rawValue]) }
+            XCTAssertLessThanOrEqual((pose.joints[.leftWrist]! - pose.joints[.rightWrist]!).length, GolfGrip.widest + 1e-9)
             let chest = pose.bones.first { $0.name == "spine" }!
             XCTAssertEqual(chest.lengthScale, 1, accuracy: 0.02)
         }
